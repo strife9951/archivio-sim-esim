@@ -68,43 +68,79 @@ function isValidICCID(iccid) {
 }
 
 function escapeHtml(value) {
-  return String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' }[ch]));
+  return String(value || '')
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;')
+    .replace(/'/g, '\u0026#39;');
 }
 
 function guessOperator(domain) {
-  const value = (domain || '').toLowerCase();
-  const rules = [
-    ['vodafone', 'Vodafone'], ['windtre', 'WindTre'], ['wind', 'WindTre'], ['iliad', 'Iliad'],
-    ['fastweb', 'Fastweb'], ['postemobile', 'PosteMobile'], ['poste', 'PosteMobile'],
-    ['kena', 'Kena'], ['very', 'Very Mobile'], ['ho-mobile', 'ho.'], ['homobile', 'ho.'],
-    ['tim.it', 'TIM'], ['telecomitalia', 'TIM'], ['coopvoce', 'CoopVoce'],
-    ['airalo', 'Airalo'], ['holafly', 'Holafly'], ['nomad', 'Nomad'], ['saily', 'Saily'],
-    ['ubigi', 'Ubigi'], ['truphone', 'Truphone'], ['1global', '1Global'], ['gigsky', 'GigSky'],
-    ['orange', 'Orange'], ['movistar', 'Movistar'], ['telefonica', 'Telefonica'],
-    ['t-mobile', 'T-Mobile'], ['verizon', 'Verizon'], ['att.com', 'AT&T'],
-    ['three.co', 'Three'], ['ee.co', 'EE'], ['o2.', 'O2'], ['giffgaff', 'giffgaff'],
-    ['lycamobile', 'Lycamobile'], ['lebara', 'Lebara'], ['esimgo', 'eSIM Go'],
-    ['airhub', 'Airhub'], ['maya.net', 'Maya'], ['keepgo', 'Keepgo'], ['yesim', 'Yesim'],
-    ['bnesim', 'BNESIM'], ['redteago', 'RedteaGO'], ['esim.me', 'eSIM.me']
-  ];
-  for (const [needle, name] of rules) if (value.includes(needle)) return name;
-  if (/(^|\.)tim\./.test(value) || value.includes('smdp.tim')) return 'TIM';
+  const host = String(domain || '').toLowerCase().split('/')[0].split(':')[0];
+  const labels = host.split('.');
+  const label = (token) => labels.some((part) => part === token || part.startsWith(token + '-') || part.endsWith('-' + token));
+  const has = (token) => host.includes(token);
+  if (has('vodafone') || host.startsWith('vfg.')) return 'Vodafone';
+  if (has('windtre') || label('wind')) return 'WindTre';
+  if (has('iliad')) return 'Iliad';
+  if (has('fastweb')) return 'Fastweb';
+  if (has('postemobile') || label('poste')) return 'PosteMobile';
+  if (has('kena')) return 'Kena';
+  if (has('verymobile') || label('very')) return 'Very Mobile';
+  if (has('ho-mobile') || has('homobile')) return 'ho.';
+  if (label('tim') || has('telecomitalia')) return 'TIM';
+  if (has('coopvoce')) return 'CoopVoce';
+  if (has('airalo')) return 'Airalo';
+  if (has('holafly')) return 'Holafly';
+  if (has('nomad')) return 'Nomad';
+  if (has('saily')) return 'Saily';
+  if (has('ubigi')) return 'Ubigi';
+  if (has('truphone') || has('1global')) return 'Truphone';
+  if (has('gigsky')) return 'GigSky';
+  if (has('orange')) return 'Orange';
+  if (has('lycamobile')) return 'Lycamobile';
+  if (has('lebara')) return 'Lebara';
   return '';
 }
 
-function extractLpa(raw) {
-  let text = String(raw || '').trim().replace(/^\uFEFF/, '');
-  try { text = decodeURIComponent(text); } catch {}
-  const card = text.match(/[?&](?:carddata|lpa|ac)=([^&\s]+)/i);
-  if (card) {
-    try { text = decodeURIComponent(card[1]); } catch { text = card[1]; }
+function decodeOnce(value) {
+  try {
+    const decoded = decodeURIComponent(value);
+    return decoded === value ? value : decoded;
+  } catch {
+    return value;
   }
-  text = text.replace(/\s*\$\s*/g, '$').trim();
-  const withPrefix = text.match(/LPA:\s*1\$\S+/i);
-  if (withPrefix) return withPrefix[0].replace(/^lpa:/i, 'LPA:').replace(/\s+/g, '');
-  const bare = text.match(/(?:^|[\s"'])1\$[A-Za-z0-9.-]+\$\S+/);
-  if (bare) return 'LPA:' + bare[0].trim().replace(/^["']/, '');
+}
+
+function extractLpa(raw) {
+  let text = String(raw || '').replace(/^\uFEFF/, '').trim();
+  text = text.replace(/^(?:QR[-_ ]?Code|QRCODE)\s*:\s*/i, '');
+  if (/^https?:\/\//i.test(text)) {
+    text = decodeOnce(text);
+    const card = text.match(/[?&#](?:carddata|lpa)=([^&#\s]+)/i);
+    if (card) text = decodeOnce(card[1]);
+  }
+  const prefixed = text.match(/LPA:\s*1\$[\s\S]+/i);
+  if (prefixed) {
+    let lpa = prefixed[0].trim().split(/\s/)[0];
+    lpa = 'LPA:' + lpa.replace(/^lpa:\s*/i, '').replace(/\s*\$\s*/g, '$');
+    return lpa;
+  }
+  const bare = text.match(/^1\$\S+/);
+  if (bare) return 'LPA:' + bare[0].replace(/\s*\$\s*/g, '$');
   return '';
+}
+
+function splitLpa(lpa) {
+  const body = lpa.replace(/^LPA:/i, '');
+  const parts = body.split('$');
+  const smdpAddress = (parts[1] || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+  const tail = parts.slice(2);
+  let confirmationFlag = '';
+  if (tail.length >= 2 && (tail[tail.length - 1] === '0' || tail[tail.length - 1] === '1')) confirmationFlag = tail.pop();
+  if (tail.length >= 2 && /^\d+(?:\.\d+)+$/.test(tail[tail.length - 1])) tail.pop();
+  return { smdpAddress, matchingId: tail.join('$'), confirmationFlag };
 }
 
 function parseScannedCode(text) {
@@ -115,20 +151,16 @@ function parseScannedCode(text) {
     result.type = 'esim';
     result.activationCode = lpa;
     result.tags = 'qr,esim';
-    const body = lpa.slice(4);
-    const parts = body.split('$');
-    result.smdpAddress = (parts[1] || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
-    result.matchingId = parts[2] || '';
-    const extra = parts.slice(3).filter(Boolean);
-    const needsConfirm = extra.some((part) => part === '1');
+    const fields = splitLpa(lpa);
+    result.smdpAddress = fields.smdpAddress;
+    result.matchingId = fields.matchingId;
     const host = result.smdpAddress.split('/')[0];
-    result.operator = guessOperator(host) || host || 'eSIM';
-    result.name = result.operator;
+    result.operator = guessOperator(host);
+    result.name = result.operator || 'eSIM';
     result.notes = [
       'Importato da QR eSIM',
-      result.smdpAddress ? 'SM-DP+: ' + result.smdpAddress : '',
-      result.matchingId ? 'Matching ID: ' + result.matchingId : '',
-      needsConfirm ? 'Serve un confirmation code (non è nel QR: inseriscilo a mano)' : ''
+      'Codice letto: ' + lpa,
+      fields.confirmationFlag === '1' ? 'Il QR indica che serve un confirmation code, da inserire a mano' : ''
     ].filter(Boolean).join('\n');
     return result;
   }
@@ -370,8 +402,8 @@ function renderCards() {
       </div>
       ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
       <div class="mt-3 flex flex-wrap gap-3 items-start bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
-        ${s.activationCode ? `<div class="text-center"><canvas data-qr="${encodeURIComponent(s.activationCode)}"></canvas><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
-        ${s.iccid ? `<div class="min-w-0 flex-1"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-[10px] text-slate-600 text-center">Barcode ICCID</p></div>` : ''}
+        ${s.activationCode ? `<div class="text-center shrink-0"><canvas data-qr="${encodeURIComponent(s.activationCode)}" data-size="168"></canvas><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
+        ${s.iccid ? `<div class="shrink-0 overflow-x-auto"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-[10px] text-slate-600 text-center">Barcode ICCID</p></div>` : ''}
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <button onclick="showCodes(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">Codici</button>
@@ -417,9 +449,11 @@ function deleteSim(i) { if (confirm('Eliminare?')) { sims.splice(i, 1); saveData
 
 function paintCodes(root) {
   root.querySelectorAll('canvas[data-qr]').forEach((canvas) => {
-    const value = decodeURIComponent(canvas.dataset.qr || '');
+    let value = canvas.getAttribute('data-qr') || '';
+    try { value = decodeURIComponent(value); } catch {}
     if (!value || typeof QRCode === 'undefined' || !QRCode.toCanvas) return;
-    QRCode.toCanvas(canvas, value, { width: 148, margin: 1, errorCorrectionLevel: 'M' }, () => {});
+    const width = Number(canvas.getAttribute('data-size')) || 280;
+    QRCode.toCanvas(canvas, value, { width, margin: 2, errorCorrectionLevel: 'M' }, () => {});
   });
   root.querySelectorAll('svg[data-barcode]').forEach((svg) => {
     if (typeof JsBarcode === 'undefined' || !svg.dataset.barcode) return;
@@ -436,7 +470,7 @@ function showCodes(i) {
   modal.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-lg text-center max-h-[90vh] overflow-y-auto">
     <h3 class="font-bold text-lg mb-1">${escapeHtml(s.name || s.operator || 'Codici')}</h3>
     <p class="text-xs text-slate-500 mb-4">Inquadra questi codici da un altro telefono</p>
-    ${s.activationCode ? `<div class="mb-4"><canvas data-qr="${encodeURIComponent(s.activationCode)}"></canvas><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
+    ${s.activationCode ? `<div class="mb-4"><canvas data-qr="${encodeURIComponent(s.activationCode)}" data-size="320"></canvas><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
     ${s.iccid ? `<div class="mb-4"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
     ${!s.activationCode && !s.iccid ? '<p class="text-sm text-slate-500">Nessun codice salvato.</p>' : ''}
     <button onclick="this.closest('.fixed').remove()" class="mt-2 px-4 py-2 bg-slate-800 text-white rounded-lg">Chiudi</button>

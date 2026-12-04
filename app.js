@@ -10,12 +10,37 @@ let filterType = 'all';
 let sortBy = 'default';
 let viewMode = 'grid';
 let scanMode = 'full';
-const OPERATORS = ['TIM','Vodafone','WindTre','Iliad','Fastweb','ho.','Kena','Very Mobile','PosteMobile','CoopVoce','Lycamobile','Lebara','Airalo','Holafly','Nomad','Saily','Ubigi','Truphone','1Global','GigSky','Orange','Altro'];
+const OPERATORS = [
+  { value: 'TIM', label: 'TIM' },
+  { value: 'Vodafone', label: 'Vodafone' },
+  { value: 'WindTre', label: 'WindTre' },
+  { value: 'Iliad', label: 'Iliad' },
+  { value: 'Fastweb', label: 'Fastweb' },
+  { value: 'Kena', label: 'Kena (TIM)' },
+  { value: 'PosteMobile', label: 'PosteMobile (TIM)' },
+  { value: 'Lycamobile', label: 'Lycamobile (TIM)' },
+  { value: 'Tiscali Mobile', label: 'Tiscali Mobile (TIM)' },
+  { value: 'ho.', label: 'ho. (Fastweb + Vodafone)' },
+  { value: 'CoopVoce', label: 'CoopVoce (Fastweb + Vodafone)' },
+  { value: '1Mobile', label: '1Mobile (Fastweb + Vodafone)' },
+  { value: 'Digi Mobil', label: 'Digi Mobil (Fastweb + Vodafone)' },
+  { value: 'Sky Mobile', label: 'Sky Mobile (Fastweb + Vodafone)' },
+  { value: 'Enel Mobile', label: 'Enel Mobile (Fastweb + Vodafone)' },
+  { value: 'Very Mobile', label: 'Very Mobile (WindTre)' },
+  { value: 'spusu', label: 'spusu (WindTre)' },
+  { value: 'CMLink', label: 'CMLink (WindTre)' },
+  { value: 'Airalo', label: 'Airalo' },
+  { value: 'Holafly', label: 'Holafly' },
+  { value: 'Nomad', label: 'Nomad' },
+  { value: 'Saily', label: 'Saily' },
+  { value: 'Ubigi', label: 'Ubigi' },
+  { value: 'Altro', label: 'Altro' }
+];
 
 function operatorFields(current) {
   const value = current || '';
-  const known = OPERATORS.includes(value);
-  const options = `<option value="" ${!value ? 'selected' : ''}>Seleziona</option>` + OPERATORS.map((op) => `<option value="${escapeHtml(op)}" ${value === op ? 'selected' : ''}>${escapeHtml(op)}</option>`).join('');
+  const known = OPERATORS.some((op) => op.value === value);
+  const options = `<option value="" ${!value ? 'selected' : ''}>Seleziona</option>` + OPERATORS.map((op) => `<option value="${escapeHtml(op.value)}" ${value === op.value ? 'selected' : ''}>${escapeHtml(op.label)}</option>`).join('');
   const custom = known || !value ? '' : value;
   return `<div>
     <label class="text-sm text-slate-300">Operatore</label>
@@ -72,13 +97,38 @@ function luhnCheck(digits) {
   return sum % 10 === 0;
 }
 
+function suggestLuhn(digits) {
+  const body = digits.slice(0, -1);
+  let sum = 0;
+  let doubleIt = true;
+  for (let i = body.length - 1; i >= 0; i--) {
+    let digit = body.charCodeAt(i) - 48;
+    if (doubleIt) { digit *= 2; if (digit > 9) digit -= 9; }
+    sum += digit;
+    doubleIt = !doubleIt;
+  }
+  return body + ((10 - (sum % 10)) % 10);
+}
+
 function luhnStatus(iccid) {
   const digits = iccidDigits(iccid);
   if (!digits) return { ok: true, text: '' };
   if (!digits.startsWith('89')) return { ok: false, text: 'ICCID non inizia con 89' };
   if (digits.length !== 19 && digits.length !== 20) return { ok: false, text: 'ICCID: servono 19 o 20 cifre' };
-  if (!luhnCheck(digits)) return { ok: false, text: 'Luhn non valido: la cifra di controllo non torna' };
+  if (!luhnCheck(digits)) {
+    const fixed = suggestLuhn(digits);
+    return { ok: false, text: 'Luhn non valido. Cifra corretta: ' + fixed.slice(-1), suggestion: fixed };
+  }
   return { ok: true, text: 'Luhn valido' };
+}
+
+function applyLuhnSuggestion() {
+  const input = document.getElementById('iccidInput');
+  if (!input) return;
+  const status = luhnStatus(input.value);
+  if (!status.suggestion) return;
+  input.value = status.suggestion;
+  validateICCIDField(input);
 }
 
 function isValidICCID(iccid) {
@@ -279,7 +329,7 @@ function openFormModal(data = {}, editIndex = null) {
         <div><label class="text-sm text-slate-300">PIN</label><input name="pin" value="${escapeHtml(d.pin || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'pin')"><p id="pinFeedback" class="text-xs mt-1"></p></div>
         <div><label class="text-sm text-slate-300">PUK</label><input name="puk" value="${escapeHtml(d.puk || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'puk')"><p id="pukFeedback" class="text-xs mt-1"></p></div>
       </div>
-      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'lpa')">${escapeHtml(d.activationCode || '')}</textarea><p id="lpaFeedback" class="text-xs mt-1"></p></div>
+      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><div class="flex gap-2 mt-1"><textarea name="activationCode" rows="2" class="flex-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'lpa')">${escapeHtml(d.activationCode || '')}</textarea><button type="button" onclick="pasteLpa()" class="px-3 py-2 bg-indigo-600 rounded-lg" title="Incolla LPA">Incolla</button></div><p id="lpaFeedback" class="text-xs mt-1"></p></div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">SM-DP+</label><input name="smdpAddress" value="${escapeHtml(d.smdpAddress || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="server operatore"></div>
         <div><label class="text-sm text-slate-300">Matching ID</label><input name="matchingId" value="${escapeHtml(d.matchingId || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
@@ -298,7 +348,9 @@ function openFormModal(data = {}, editIndex = null) {
   modal.querySelector('#simForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: chosenOperator(fd), number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const operator = chosenOperator(fd);
+    const device = fd.get('device') || '';
+    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
@@ -339,7 +391,29 @@ function fieldFeedback(id, ok, text) {
 
 function validateICCIDField(input) {
   const status = luhnStatus(input.value);
-  fieldFeedback('iccidFeedback', status.ok, status.text);
+  const extra = status.suggestion ? ' <button type="button" onclick="applyLuhnSuggestion()" class="underline">Applica</button>' : '';
+  const el = document.getElementById('iccidFeedback');
+  if (!el) return;
+  el.innerHTML = (status.text || '') + extra;
+  el.className = 'text-xs mt-1 ' + (status.ok ? 'text-emerald-400' : 'text-amber-400');
+}
+
+async function pasteLpa() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); }
+  catch (err) { text = prompt('Incolla il codice LPA') || ''; }
+  if (!text) return;
+  const parsed = parseScannedCode(text);
+  const form = document.getElementById('simForm');
+  if (!form) return;
+  const set = (name, value) => { const el = form.querySelector('[name="' + name + '"]'); if (el && value) el.value = value; };
+  set('activationCode', parsed.activationCode);
+  set('smdpAddress', parsed.smdpAddress);
+  set('matchingId', parsed.matchingId);
+  set('type', parsed.type || 'esim');
+  if (parsed.operator && OPERATORS.some((op) => op.value === parsed.operator)) set('operator', parsed.operator);
+  if (!form.querySelector('[name="name"]').value && parsed.name) set('name', parsed.name);
+  liveValidate(form.querySelector('[name="activationCode"]'), 'lpa');
 }
 
 function liveValidate(input, kind) {
@@ -495,9 +569,19 @@ function showStats() {
 
 function incrementUse(i) {
   const s = sims[i];
-  if (s.maxUses && s.usedCount >= s.maxUses) { alert('Limite utilizzi raggiunto!'); return; }
+  if (s.maxUses && s.usedCount >= s.maxUses) { alert('Limite utilizzi raggiunto. È già in Da sostituire.'); return; }
   s.usedCount = (s.usedCount || 0) + 1;
   addHistory(s, '+1 utilizzo');
+  if (s.maxUses && s.usedCount >= s.maxUses) {
+    s.status = 'archived';
+    addHistory(s, 'Spostata in Da sostituire');
+  }
+  saveData(); renderCards();
+}
+
+function restoreSim(i) {
+  sims[i].status = 'active';
+  addHistory(sims[i], 'Riportata tra le attive');
   saveData(); renderCards();
 }
 
@@ -559,6 +643,9 @@ function getFilteredSims() {
     else if (filterType === 'physical') matchType = s.type !== 'esim';
     else if (filterType === 'expiring') matchType = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     else if (filterType === 'invalid') matchType = validateSim(s).length > 0;
+    else if (filterType === 'archived') matchType = s.status === 'archived';
+    else if (filterType === 'device') matchType = true;
+    else matchType = s.status !== 'archived';
     return matchSearch && matchType;
   });
   if (sortBy === 'operator') filtered.sort((a,b) => (a.operator||'').localeCompare(b.operator||''));
@@ -572,8 +659,21 @@ function renderCards() {
   if (!container) return;
   container.className = viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3';
   const filtered = getFilteredSims();
-  if (!filtered.length) { container.innerHTML = '<p class="text-slate-400 text-center py-8">Nessuna SIM trovata.</p>'; return; }
-  container.innerHTML = filtered.map((s) => {
+  const soon = sims.filter((s) => s.status !== 'archived' && s.expiry && new Date(s.expiry) < new Date(Date.now() + 15*24*60*60*1000));
+  const banner = soon.length ? `<div class="col-span-full rounded-xl border border-orange-500/40 bg-orange-500/10 p-3 text-sm text-orange-200">In scadenza entro 15 giorni: ${soon.map((s) => escapeHtml(s.name || s.operator || 'SIM') + ' (' + s.expiry + ')').join(', ')}</div>` : '';
+  if (!filtered.length) { container.innerHTML = banner + '<p class="text-slate-400 text-center py-8">Nessuna SIM trovata.</p>'; return; }
+  if (filterType === 'device') {
+    const groups = {};
+    filtered.forEach((s) => { const key = s.device || 'Senza dispositivo'; (groups[key] = groups[key] || []).push(s); });
+    container.innerHTML = banner + Object.entries(groups).map(([device, items]) => `<section class="col-span-full"><h2 class="text-sm text-slate-400 mb-2">${escapeHtml(device)} · ${items.length}</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div></section>`).join('');
+    paintCodes(container);
+    return;
+  }
+  container.innerHTML = banner + filtered.map((s) => cardHtml(s)).join('');
+  paintCodes(container);
+}
+
+function cardHtml(s) {
     const i = sims.indexOf(s);
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
@@ -585,6 +685,7 @@ function renderCards() {
           <div class="flex items-start justify-between gap-2">
             <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}${validateSim({ ...s, _index: i }).length ? ' <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm" title="Dati da verificare"></i>' : ''}</h3>
             <div class="flex gap-2 text-xs shrink-0 pt-1">
+              ${s.status === 'archived' ? `<button onclick="restoreSim(${i})" class="text-emerald-400">Ripristina</button>` : ''}
               <button onclick="editSim(${i})" class="text-indigo-300">Modifica</button>
               <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
             </div>
@@ -603,7 +704,7 @@ function renderCards() {
         <div class="pl-4 border-l border-slate-600"><p class="text-[11px] text-slate-400">PUK</p><p class="font-mono text-2xl font-semibold mt-1">${escapeHtml(s.puk || '—')}</p></div>
       </div>
       <div class="mt-4 flex items-center justify-between text-sm text-slate-400">
-        <button onclick="setMaxUses(${i})" class="text-left">Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ' · illimitato'}</button>
+        <button onclick="setMaxUses(${i})" class="text-left ${s.maxUses && (s.usedCount || 0) >= s.maxUses - 1 ? 'text-amber-400' : ''}">Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ' · illimitato'}${s.maxUses && (s.usedCount || 0) >= s.maxUses ? ' · da sostituire' : s.maxUses && (s.usedCount || 0) === s.maxUses - 1 ? ' · ultimo uso' : ''}</button>
         <div class="flex items-center gap-2">
           ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : ''}
           <button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>
@@ -611,8 +712,6 @@ function renderCards() {
       </div>
       <div class="progress-bar mt-2 h-2"><div class="progress-fill" style="width:${s.maxUses ? usePercent : 100}%;opacity:${s.maxUses ? 1 : 0.35}"></div></div>
     </div>`;
-  }).join('');
-  paintCodes(container);
 }
 
 function checkExpiryNotifications() {

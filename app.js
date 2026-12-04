@@ -7,16 +7,10 @@ let currentCameraIndex = 0;
 let searchTerm = '';
 let filterType = 'all';
 
-function handleSearch(value) {
-  searchTerm = value;
-  renderCards();
-}
-
+function handleSearch(value) { searchTerm = value; renderCards(); }
 function setFilter(type) {
   filterType = type;
-  document.querySelectorAll('#filterChips .chip').forEach(el => {
-    el.classList.toggle('chip-active', el.dataset.filter === type);
-  });
+  document.querySelectorAll('#filterChips .chip').forEach(el => el.classList.toggle('chip-active', el.dataset.filter === type));
   renderCards();
 }
 
@@ -34,58 +28,70 @@ function isValidICCID(iccid) {
   return sum % 10 === 0;
 }
 
-function parseEsimQR(text) {
+function parseScannedCode(text) {
   const result = {
-    operator: '', number: '', iccid: '', type: 'esim', activationCode: text,
-    smdpAddress: '', matchingId: '', notes: 'Importato automaticamente da QR',
-    tags: 'qr,auto', maxUses: null, usedCount: 0, expiry: '', history: [], attachment: null
+    operator: '', number: '', iccid: '', type: 'physical', activationCode: '',
+    smdpAddress: '', matchingId: '', notes: 'Importato da scansione',
+    tags: 'scan', maxUses: null, usedCount: 0, expiry: '', history: [], attachment: null
   };
   const clean = (text || '').trim();
+
   if (clean.startsWith('LPA:')) {
+    result.type = 'esim';
+    result.activationCode = clean;
+    result.tags = 'qr,esim';
     const parts = clean.split('$');
     result.smdpAddress = parts[1] || '';
     result.matchingId = parts[2] || '';
-    result.activationCode = clean;
     const domain = result.smdpAddress.toLowerCase();
     if (domain.includes('vodafone')) result.operator = 'Vodafone';
-    else if (domain.includes('tim.it') || domain.includes('tim.')) result.operator = 'TIM';
-    else if (domain.includes('wind') || domain.includes('windtre')) result.operator = 'WindTre';
+    else if (domain.includes('tim')) result.operator = 'TIM';
+    else if (domain.includes('wind')) result.operator = 'WindTre';
     else if (domain.includes('iliad')) result.operator = 'Iliad';
     else if (domain.includes('fastweb')) result.operator = 'Fastweb';
-    else if (domain.includes('ho-mobile') || domain.includes('ho.')) result.operator = 'ho.';
+    else if (domain.includes('ho')) result.operator = 'ho.';
     else if (domain.includes('poste')) result.operator = 'PosteMobile';
     else if (domain.includes('kena')) result.operator = 'Kena';
     else if (domain.includes('very')) result.operator = 'Very Mobile';
-    else if (domain.includes('lycamobile')) result.operator = 'Lycamobile';
     else result.operator = 'eSIM';
+    result.notes = 'Importato da QR eSIM';
   } else if (isValidICCID(clean)) {
     result.iccid = clean.replace(/[^0-9]/g, '');
-    result.operator = 'SIM (ICCID)';
+    result.operator = 'SIM fisica';
     result.type = 'physical';
-    result.activationCode = '';
-    result.notes = 'Importato da ICCID via QR';
+    result.notes = 'ICCID scansionato da SIM fisica';
+    result.tags = 'physical,iccid';
   } else {
     const iccidMatch = clean.match(/\b(89\d{17,18})\b/);
-    if (iccidMatch && isValidICCID(iccidMatch[1])) result.iccid = iccidMatch[1];
-    result.operator = 'eSIM (QR)';
+    if (iccidMatch && isValidICCID(iccidMatch[1])) {
+      result.iccid = iccidMatch[1];
+      result.type = 'physical';
+      result.operator = 'SIM fisica';
+      result.notes = 'ICCID estratto da scansione';
+    } else {
+      result.activationCode = clean;
+      result.type = 'esim';
+      result.operator = 'eSIM';
+    }
   }
   return result;
 }
 
 function showImportConfirmation(parsed) {
+  const isPhysical = parsed.type === 'physical';
   const summary = [
+    'Tipo: ' + (isPhysical ? 'SIM fisica' : 'eSIM'),
     'Operatore: ' + (parsed.operator || '-'),
-    'Tipo: ' + parsed.type,
     parsed.iccid ? 'ICCID: ' + parsed.iccid : '',
-    parsed.smdpAddress ? 'SM-DP+: ' + parsed.smdpAddress : '',
-    'Codice: ' + (parsed.activationCode || '').substring(0, 60) + '...'
+    parsed.activationCode && !isPhysical ? 'LPA: ' + parsed.activationCode.substring(0, 50) + '...' : ''
   ].filter(Boolean).join('\n');
-  if (confirm('Dati estratti dal QR:\n\n' + summary + '\n\nImportare automaticamente?')) {
-    addHistory(parsed, 'Importato da QR');
+
+  if (confirm('Dati estratti:\n\n' + summary + '\n\nImportare?')) {
+    addHistory(parsed, 'Importato da scansione');
     sims.push(parsed);
     saveData();
     renderCards();
-    alert('eSIM importata con successo!');
+    alert((isPhysical ? 'SIM fisica' : 'eSIM') + ' importata!');
   } else {
     openFormModal(parsed);
   }
@@ -161,7 +167,7 @@ function openFormModal(data = {}, editIndex = null) {
         </div>
         <div>
           <label class="text-sm text-slate-300">Tag</label>
-          <input name="tags" value="${d.tags || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. lavoro, viaggio">
+          <input name="tags" value="${d.tags || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">
         </div>
         <div>
           <label class="text-sm text-slate-300">Note</label>
@@ -294,7 +300,7 @@ function renderCards() {
         <div class="flex justify-between items-start">
           <div>
             <span class="font-bold text-lg">${s.operator || 'Sconosciuto'}</span>
-            <span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type || 'physical'}</span>
+            <span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
           <div class="flex gap-2 text-sm">
             <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
@@ -358,11 +364,7 @@ function backupAll() {
 function openModal() { openFormModal({ type: 'physical' }); }
 
 function deleteSim(i) {
-  if (confirm('Eliminare?')) {
-    sims.splice(i, 1);
-    saveData();
-    renderCards();
-  }
+  if (confirm('Eliminare?')) { sims.splice(i, 1); saveData(); renderCards(); }
 }
 
 function showQR(i) {
@@ -402,13 +404,7 @@ function toggleTheme() {
 }
 
 function openCloudSettings() {
-  alert('Neon è collegato automaticamente tramite Vercel (DATABASE_URL).\nI dati si sincronizzano da soli.');
-}
-
-function openScanWindow() {
-  const url = location.origin + '/?scan=1';
-  const opened = window.open(url, 'esim-scan');
-  if (!opened) location.href = url;
+  alert('Neon è collegato automaticamente tramite Vercel (DATABASE_URL).');
 }
 
 function takeScanResult(raw) {
@@ -417,14 +413,25 @@ function takeScanResult(raw) {
   try { payload = JSON.parse(raw); } catch { return; }
   if (!payload?.text) return;
   localStorage.removeItem('esim_scan_result');
-  showImportConfirmation(parseEsimQR(payload.text));
+  showImportConfirmation(parseScannedCode(payload.text));
 }
 
 async function openQRScanner() {
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
-  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
+  modal.innerHTML = `
+    <div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white">
+      <h3 class="text-lg font-bold mb-2">Scansiona SIM / eSIM</h3>
+      <p class="text-xs text-slate-400 mb-4">Inquadra il QR eSIM o il codice ICCID sulla SIM fisica</p>
+      <div id="qr-reader" class="w-full mb-4"></div>
+      <p id="scan-result" class="text-sm text-slate-300 mb-2">In attesa...</p>
+      <div class="flex gap-2 justify-center">
+        <button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button>
+        <button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button>
+      </div>
+    </div>
+  `;
   document.body.appendChild(modal);
   if (typeof Html5Qrcode === 'undefined') { document.getElementById('scan-result').textContent = 'Libreria scanner non caricata'; return; }
   try {
@@ -442,8 +449,8 @@ function startScannerWithCurrentCamera() {
   const config = { fps: 10, qrbox: { width: 250, height: 250 } };
   const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
   html5QrCode.start(cameraId, config, (decodedText) => {
-    document.getElementById('scan-result').textContent = 'QR letto!';
-    const parsed = parseEsimQR(decodedText);
+    document.getElementById('scan-result').textContent = 'Codice letto!';
+    const parsed = parseScannedCode(decodedText);
     stopScanner();
     setTimeout(() => showImportConfirmation(parsed), 300);
   }, () => {}).catch(err => { document.getElementById('scan-result').textContent = 'Errore fotocamera: ' + err; });

@@ -221,7 +221,7 @@ function openFormModal(data = {}, editIndex = null) {
       </div>
       ${operatorFields(d.operator)}
       <div class="grid grid-cols-2 gap-3">
-        <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${d.number || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
+        <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${escapeHtml(d.number || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'number')"><p id="numberFeedback" class="text-xs mt-1"></p></div>
         <div><label class="text-sm text-slate-300">Tipo</label><select name="type" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"><option value="physical" ${d.type !== 'esim' ? 'selected' : ''}>Fisica</option><option value="esim" ${d.type === 'esim' ? 'selected' : ''}>eSIM</option></select></div>
       </div>
       <div>
@@ -233,10 +233,10 @@ function openFormModal(data = {}, editIndex = null) {
         <p id="iccidFeedback" class="text-xs mt-1"></p>
       </div>
       <div class="grid grid-cols-2 gap-3">
-        <div><label class="text-sm text-slate-300">PIN</label><input name="pin" value="${d.pin || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
-        <div><label class="text-sm text-slate-300">PUK</label><input name="puk" value="${d.puk || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
+        <div><label class="text-sm text-slate-300">PIN</label><input name="pin" value="${escapeHtml(d.pin || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'pin')"><p id="pinFeedback" class="text-xs mt-1"></p></div>
+        <div><label class="text-sm text-slate-300">PUK</label><input name="puk" value="${escapeHtml(d.puk || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'puk')"><p id="pukFeedback" class="text-xs mt-1"></p></div>
       </div>
-      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${escapeHtml(d.activationCode || '')}</textarea></div>
+      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'lpa')">${escapeHtml(d.activationCode || '')}</textarea><p id="lpaFeedback" class="text-xs mt-1"></p></div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">SM-DP+</label><input name="smdpAddress" value="${escapeHtml(d.smdpAddress || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="server operatore"></div>
         <div><label class="text-sm text-slate-300">Matching ID</label><input name="matchingId" value="${escapeHtml(d.matchingId || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
@@ -255,20 +255,67 @@ function openFormModal(data = {}, editIndex = null) {
   modal.querySelector('#simForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const iccid = fd.get('iccid');
-    if (iccid && !isValidICCID(iccid)) { if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return; }
     const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: chosenOperator(fd), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
+    if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
   };
 }
 
+function validateSim(sim) {
+  const issues = [];
+  const iccid = String(sim.iccid || '').replace(/\D/g, '');
+  if (iccid) {
+    if (!iccid.startsWith('89')) issues.push('ICCID non inizia con 89');
+    if (iccid.length !== 19 && iccid.length !== 20) issues.push('ICCID deve avere 19 o 20 cifre');
+    else if (!isValidICCID(iccid)) issues.push('ICCID non supera il controllo Luhn');
+  }
+  if (sim.pin && !/^\d{4,8}$/.test(sim.pin)) issues.push('PIN deve essere di 4-8 cifre');
+  if (sim.puk && !/^\d{8}$/.test(sim.puk)) issues.push('PUK deve essere di 8 cifre');
+  const number = String(sim.number || '').replace(/[\s.-]/g, '');
+  if (number && !/^(\+39)?3\d{8,9}$/.test(number) && !/^0\d{6,10}$/.test(number)) issues.push('Numero non sembra un cellulare italiano');
+  if ((sim.type || '') === 'esim') {
+    const lpa = sim.activationCode || '';
+    if (!lpa) issues.push('eSIM senza codice di attivazione');
+    else if (!/^LPA:1\$[A-Za-z0-9.-]+\$/.test(lpa)) issues.push('Codice eSIM non è nel formato LPA:1$server$codice');
+  }
+  if (sim.expiry && Number.isNaN(new Date(sim.expiry).getTime())) issues.push('Scadenza non valida');
+  if (!sim.operator) issues.push('Operatore mancante');
+  const duplicate = iccid && sims.some((other, index) => normIccid(other.iccid) === iccid && index !== sim._index);
+  if (duplicate) issues.push('ICCID già presente in un\'altra scheda');
+  return issues;
+}
+
+function fieldFeedback(id, ok, text) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'text-xs mt-1 ' + (ok ? 'text-emerald-400' : 'text-amber-400');
+}
+
 function validateICCIDField(input) {
-  const fb = document.getElementById('iccidFeedback');
-  if (!input.value) { fb.textContent = ''; return; }
-  const valid = isValidICCID(input.value);
-  fb.textContent = valid ? '✓ ICCID valido' : 'ICCID non valido';
-  fb.className = 'text-xs mt-1 ' + (valid ? 'text-emerald-400' : 'text-red-400');
+  if (!input.value) { fieldFeedback('iccidFeedback', true, ''); return; }
+  const issues = validateSim({ iccid: input.value, type: 'physical' }).filter((item) => item.startsWith('ICCID'));
+  fieldFeedback('iccidFeedback', !issues.length, issues[0] || 'ICCID valido');
+}
+
+function liveValidate(input, kind) {
+  const value = input.value.trim();
+  if (!value) { fieldFeedback(kind + 'Feedback', true, ''); return; }
+  const probe = { type: 'physical' };
+  probe[kind === 'lpa' ? 'activationCode' : kind] = value;
+  if (kind === 'lpa') probe.type = 'esim';
+  const issues = validateSim(probe);
+  const relevant = issues.find((item) => item.toLowerCase().includes(kind === 'number' ? 'numero' : kind === 'lpa' ? 'codice' : kind));
+  fieldFeedback(kind + 'Feedback', !relevant, relevant || 'Ok');
+}
+
+function showValidationReport() {
+  const rows = sims.map((sim, index) => ({ sim, index, issues: validateSim({ ...sim, _index: index }) })).filter((row) => row.issues.length);
+  if (!rows.length) { alert('Tutte le SIM sono valide.'); return; }
+  const text = rows.map((row) => (row.sim.name || row.sim.operator || 'SIM ' + (row.index + 1)) + '\n- ' + row.issues.join('\n- ')).join('\n\n');
+  alert('Da verificare: ' + rows.length + '\n\n' + text);
 }
 
 function duplicateSim(i) {
@@ -458,6 +505,7 @@ function getFilteredSims() {
     if (filterType === 'esim') matchType = s.type === 'esim';
     else if (filterType === 'physical') matchType = s.type !== 'esim';
     else if (filterType === 'expiring') matchType = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
+    else if (filterType === 'invalid') matchType = validateSim(s).length > 0;
     return matchSearch && matchType;
   });
   if (sortBy === 'operator') filtered.sort((a,b) => (a.operator||'').localeCompare(b.operator||''));
@@ -482,7 +530,7 @@ function renderCards() {
       <div class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex items-start justify-between gap-2">
-            <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</h3>
+            <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}${validateSim({ ...s, _index: i }).length ? ' <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm" title="Dati da verificare"></i>' : ''}</h3>
             <div class="flex gap-2 text-xs shrink-0 pt-1">
               <button onclick="editSim(${i})" class="text-indigo-300">Modifica</button>
               <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>

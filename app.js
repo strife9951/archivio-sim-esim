@@ -56,6 +56,18 @@ function deviceTypeLabel(type) {
   return (DEVICE_TYPES.find((item) => item.value === type) || DEVICE_TYPES[0]).label;
 }
 
+function defaultMaxSims(type) {
+  return type === 'tablet' || type === 'watch' ? 1 : 2;
+}
+
+function deviceMax(device) {
+  return device && device.maxSims ? device.maxSims : defaultMaxSims(device && device.type);
+}
+
+function simsOn(deviceId, exceptIndex) {
+  return sims.filter((sim, index) => sim.deviceId === deviceId && sim.status !== 'archived' && index !== exceptIndex).length;
+}
+
 function findDevice(id) {
   return devices.find((item) => item.id === id) || null;
 }
@@ -87,10 +99,15 @@ function manageDevices() {
   modal.id = 'deviceModal';
   modal.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4';
   const rows = devices.map((device) => {
-    const count = sims.filter((sim) => sim.deviceId === device.id).length;
+    const count = simsOn(device.id);
+    const max = deviceMax(device);
+    const full = count >= max;
     return `<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-700">
-      <div><p class="font-medium">${escapeHtml(device.name)}</p><p class="text-xs text-slate-400">${deviceTypeLabel(device.type)} · ${count} SIM</p></div>
-      <button type="button" onclick="deleteDevice('${device.id}')" class="text-red-400 text-sm">Elimina</button>
+      <div><p class="font-medium">${escapeHtml(device.name)}</p><p class="text-xs ${full ? 'text-amber-400' : 'text-slate-400'}">${deviceTypeLabel(device.type)} · ${count}/${max} SIM</p></div>
+      <div class="flex items-center gap-2">
+        <input type="number" min="1" max="4" value="${max}" onchange="setDeviceMax('${device.id}', this.value)" class="w-16 px-2 py-1 bg-slate-700 rounded" title="SIM massime">
+        <button type="button" onclick="deleteDevice('${device.id}')" class="text-red-400 text-sm">Elimina</button>
+      </div>
     </div>`;
   }).join('') || '<p class="text-sm text-slate-400">Nessun dispositivo.</p>';
   const types = DEVICE_TYPES.map((item) => `<option value="${item.value}">${item.label}</option>`).join('');
@@ -99,7 +116,8 @@ function manageDevices() {
     <div class="mb-4">${rows}</div>
     <form id="deviceForm" class="space-y-2">
       <input name="name" required placeholder="Nome, es. iPhone Alex" class="w-full px-3 py-2 bg-slate-700 rounded-lg">
-      <select name="type" class="w-full px-3 py-2 bg-slate-700 rounded-lg">${types}</select>
+      <select name="type" onchange="document.getElementById('maxSimsInput').value = defaultMaxSims(this.value)" class="w-full px-3 py-2 bg-slate-700 rounded-lg">${types}</select>
+      <input id="maxSimsInput" name="maxSims" type="number" min="1" max="4" value="2" class="w-full px-3 py-2 bg-slate-700 rounded-lg" placeholder="SIM massime">
       <button class="w-full py-2 bg-indigo-600 rounded-lg">Aggiungi</button>
     </form>
   </div>`;
@@ -107,12 +125,24 @@ function manageDevices() {
   modal.querySelector('#deviceForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    devices.push({ id: 'dev_' + Date.now().toString(36), name: fd.get('name').trim(), type: fd.get('type') });
+    const type = fd.get('type');
+    devices.push({ id: 'dev_' + Date.now().toString(36), name: fd.get('name').trim(), type, maxSims: parseInt(fd.get('maxSims'), 10) || defaultMaxSims(type) });
     saveData();
     refreshDeviceSelects();
     manageDevices();
     renderCards();
   };
+}
+
+function setDeviceMax(id, value) {
+  const device = findDevice(id);
+  if (!device) return;
+  const parsed = parseInt(value, 10);
+  if (!parsed || parsed < 1) return;
+  device.maxSims = parsed;
+  saveData();
+  manageDevices();
+  renderCards();
 }
 
 function refreshDeviceSelects() {
@@ -147,6 +177,7 @@ function migrateDevices() {
     }
     const device = findDevice(sim.deviceId);
     if (device && sim.device !== device.name) { sim.device = device.name; changed = true; }
+    if (device && !device.maxSims) { device.maxSims = defaultMaxSims(device.type); changed = true; }
   });
   return changed;
 }
@@ -466,6 +497,11 @@ function openFormModal(data = {}, editIndex = null) {
     const deviceId = fd.get('deviceId') || '';
     const device = (findDevice(deviceId) || {}).name || '';
     const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, deviceId, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    if (sim.deviceId && sim.status !== 'archived') {
+      const device = findDevice(sim.deviceId);
+      const count = simsOn(sim.deviceId, isEdit ? editIndex : -1);
+      if (device && count >= deviceMax(device) && !confirm(device.name + ' ha già ' + deviceMax(device) + ' SIM. Assegnarla comunque?')) return;
+    }
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
     if (isEdit) {
@@ -808,7 +844,9 @@ function renderCards() {
       const note = items.length < 2 ? '' : nets.length === 1
         ? `<p class="text-xs text-amber-400 mt-2">Stessa rete: ${escapeHtml(nets[0])}. Non aumenta la copertura.</p>`
         : `<p class="text-xs text-emerald-400 mt-2">Copertura ok: ${escapeHtml(nets.join(' + '))}</p>`;
-      return `<section class="col-span-full"><h2 class="text-sm text-slate-400 mb-2">${escapeHtml(title)}${type ? ' · ' + type : ''} · ${items.length}</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div>${note}</section>`;
+      const capacity = device ? items.length + '/' + deviceMax(device) : items.length;
+      const over = device && items.length > deviceMax(device);
+      return `<section class="col-span-full"><h2 class="text-sm ${over ? 'text-amber-400' : 'text-slate-400'} mb-2">${escapeHtml(title)}${type ? ' · ' + type : ''} · ${capacity} SIM</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div>${note}</section>`;
     }).join('');
     paintCodes(container);
     return;

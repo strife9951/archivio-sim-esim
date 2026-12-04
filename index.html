@@ -29,6 +29,10 @@
           <p class="text-white/80 mt-1 text-sm">Gestisci le tue SIM fisiche e eSIM</p>
         </div>
         <div class="flex gap-2">
+          <button onclick="openQRScanner()" class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg flex items-center gap-2" title="Scansiona con webcam">
+            <i class="fa-solid fa-camera"></i>
+            <span class="hidden md:inline">Scansiona</span>
+          </button>
           <button onclick="toggleTheme()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Tema"><i class="fa-solid fa-moon"></i></button>
           <button onclick="openCloudSettings()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Neon"><i class="fa-solid fa-database"></i></button>
           <button onclick="showStats()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Statistiche"><i class="fa-solid fa-chart-pie"></i></button>
@@ -46,7 +50,7 @@
           <option value="uses">Utilizzi</option>
         </select>
         <button onclick="toggleView()" id="viewToggle" class="px-3 py-2 bg-slate-700 rounded-lg text-sm" title="Cambia vista"><i class="fa-solid fa-grip"></i></button>
-        <button onclick="importFile()" class="px-3 py-2 bg-slate-700 rounded-lg text-sm" title="Importa"><i class="fa-solid fa-file-import"></i></button>
+        <button onclick="importFile()" class="px-3 py-2 bg-slate-700 rounded-lg text-sm" title="Importa file"><i class="fa-solid fa-file-import"></i></button>
       </div>
     </div>
 

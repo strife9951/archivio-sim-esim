@@ -311,11 +311,25 @@ function openCloudSettings() {
 
 function openScanWindow() {
   const url = location.origin + '/?scan=1';
-  const opened = window.open(url, 'esim-scan', 'noopener');
+  const opened = window.open(url, 'esim-scan');
   if (!opened) location.href = url;
 }
 
+function takeScanResult(raw) {
+  if (!raw) return;
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return; }
+  if (!payload?.text) return;
+  localStorage.removeItem('esim_scan_result');
+  openPrefilledModal(parseEsimQR(payload.text));
+}
+
 async function openQRScanner() {
+  const scanning = new URLSearchParams(location.search).get('scan') === '1';
+  if (window.self !== window.top && !scanning) {
+    openScanWindow();
+    return;
+  }
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
@@ -349,6 +363,13 @@ function startScannerWithCurrentCamera() {
   const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
   html5QrCode.start(cameraId, config, (decodedText) => {
     document.getElementById('scan-result').textContent = 'Trovato!';
+    const scanning = new URLSearchParams(location.search).get('scan') === '1';
+    if (scanning && window.opener) {
+      localStorage.setItem('esim_scan_result', JSON.stringify({ text: decodedText, at: Date.now() }));
+      stopScanner();
+      window.close();
+      return;
+    }
     const parsed = parseEsimQR(decodedText);
     stopScanner();
     setTimeout(() => openPrefilledModal(parsed), 300);
@@ -373,6 +394,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (theme === 'dark') document.documentElement.classList.add('dark');
   initNeon();
   loadData();
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'esim_scan_result') takeScanResult(event.newValue);
+  });
   if (new URLSearchParams(location.search).get('scan') === '1') openQRScanner();
 
   const header = document.querySelector('header .flex.flex-wrap');

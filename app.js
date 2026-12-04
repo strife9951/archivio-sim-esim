@@ -309,13 +309,30 @@ function openCloudSettings() {
   if (url) { localStorage.setItem(NEON_KEY, url); initNeon(); }
 }
 
+function openScanWindow() {
+  const url = location.origin + '/?scan=1';
+  const opened = window.open(url, 'esim-scan', 'noopener');
+  if (!opened) location.href = url;
+}
+
 async function openQRScanner() {
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
-  modal.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md text-center"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-gray-600 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
+  modal.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md text-center"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-gray-600 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button id="openScanBtn" onclick="openScanWindow()" class="px-3 py-2 bg-amber-600 text-white rounded-lg text-sm hidden">Apri a schermo intero</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
   document.body.appendChild(modal);
   if (typeof Html5Qrcode === 'undefined') { document.getElementById('scan-result').textContent = 'Libreria scanner non caricata'; return; }
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch (err) {
+    const note = document.getElementById('scan-result');
+    if (note) note.textContent = 'Fotocamera non disponibile qui. Apri a schermo intero.';
+    const btn = document.getElementById('openScanBtn');
+    if (btn) btn.classList.remove('hidden');
+    return;
+  }
+  if (stream) stream.getTracks().forEach((track) => track.stop());
   try {
     availableCameras = await Html5Qrcode.getCameras();
     if (availableCameras.length > 1) document.getElementById('switchCamBtn').classList.remove('hidden');
@@ -356,6 +373,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (theme === 'dark') document.documentElement.classList.add('dark');
   initNeon();
   loadData();
+  if (new URLSearchParams(location.search).get('scan') === '1') openQRScanner();
 
   const header = document.querySelector('header .flex.flex-wrap');
   if (header) {

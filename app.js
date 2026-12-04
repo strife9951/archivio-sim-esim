@@ -383,29 +383,33 @@ function renderCards() {
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
     const code = s.activationCode || s.iccid || '';
   return `<div class="card p-3">
-      <div class="flex gap-3">
+      <div class="flex gap-3 items-start">
         <div class="min-w-0 flex-1">
-          <div class="flex justify-between items-start gap-2">
-            <div class="min-w-0"><span class="font-bold">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${escapeHtml(s.device)}</span>` : ''}<span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
-            <div class="flex gap-2 text-xs shrink-0">
-              <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
-              <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
-            </div>
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>
+            <span class="shrink-0 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
-          <p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
+          <p class="text-xs text-slate-400 mt-0.5 truncate">${escapeHtml(s.device || '')}</p>
+          <p class="text-xs text-slate-300 mt-0.5 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
           <div class="mt-2 grid grid-cols-2 gap-2">
-            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg">${escapeHtml(s.pin || '—')}</p></div>
-            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg">${escapeHtml(s.puk || '—')}</p></div>
+            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg leading-none mt-1">${escapeHtml(s.pin || '—')}</p></div>
+            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg leading-none mt-1">${escapeHtml(s.puk || '—')}</p></div>
           </div>
         </div>
-        ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-lg p-1 self-center" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="88"></div></button>` : ''}
+        <div class="shrink-0 flex flex-col items-end gap-2">
+          ${code ? `<button onclick="showCodes(${i})" class="bg-white rounded-lg p-1" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="76"></div></button>` : '<div class="w-[84px]"></div>'}
+          <div class="flex gap-2 text-xs">
+            <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
+            <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
+          </div>
+        </div>
       </div>
-      <div class="mt-2 flex items-center justify-between text-xs text-slate-400">
+      <div class="mt-2 flex items-center justify-between text-xs text-slate-400 min-h-[28px]">
         <span>Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ''}</span>
-        ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : ''}
-        ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>` : ''}
+        ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : '<span></span>'}
+        ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>` : '<span class="w-8"></span>'}
       </div>
-      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
+      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : '<div class="h-[6px] mt-1"></div>'}
     </div>`;
   }).join('');
   paintCodes(container);

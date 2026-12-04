@@ -9,6 +9,35 @@ let searchTerm = '';
 let filterType = 'all';
 let sortBy = 'default';
 let viewMode = 'grid';
+let scanMode = 'full';
+const OPERATORS = ['TIM','Vodafone','WindTre','Iliad','Fastweb','ho.','Kena','Very Mobile','PosteMobile','CoopVoce','Lycamobile','Lebara','Airalo','Holafly','Nomad','Saily','Ubigi','Truphone','1Global','GigSky','Orange','Altro'];
+
+function operatorFields(current) {
+  const value = current || '';
+  const known = OPERATORS.includes(value);
+  const options = OPERATORS.map((op) => `<option value="${escapeHtml(op)}" ${(known ? value === op : op === 'Altro') ? 'selected' : ''}>${escapeHtml(op)}</option>`).join('');
+  const custom = known || !value ? '' : value;
+  return `<div>
+    <label class="text-sm text-slate-300">Operatore</label>
+    <select name="operator" onchange="toggleCustomOperator(this)" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" required>${options}</select>
+    <input name="operatorCustom" value="${escapeHtml(custom)}" placeholder="Altro operatore" class="w-full mt-2 px-3 py-2 bg-slate-700 rounded-lg ${known || !value ? 'hidden' : ''}">
+  </div>`;
+}
+
+function toggleCustomOperator(select) {
+  const input = select.parentElement.querySelector('[name="operatorCustom"]');
+  if (!input) return;
+  const other = select.value === 'Altro';
+  input.classList.toggle('hidden', !other);
+  if (!other) input.value = '';
+  else input.focus();
+}
+
+function chosenOperator(fd) {
+  const selected = fd.get('operator') || '';
+  if (selected === 'Altro') return (fd.get('operatorCustom') || '').trim() || 'Altro';
+  return selected;
+}
 
 function handleSearch(value) { searchTerm = value; renderCards(); }
 function setFilter(type) {
@@ -158,12 +187,19 @@ function openFormModal(data = {}, editIndex = null) {
         <div><label class="text-sm text-slate-300">Nome / Etichetta</label><input name="name" value="${d.name || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. SIM lavoro, eSIM viaggio"></div>
         <div><label class="text-sm text-slate-300">Dispositivo</label><input name="device" value="${d.device || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. iPhone 15, Samsung S24"></div>
       </div>
-      <div><label class="text-sm text-slate-300">Operatore</label><input name="operator" value="${d.operator || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" required></div>
+      ${operatorFields(d.operator)}
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${d.number || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
         <div><label class="text-sm text-slate-300">Tipo</label><select name="type" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"><option value="physical" ${d.type !== 'esim' ? 'selected' : ''}>Fisica</option><option value="esim" ${d.type === 'esim' ? 'selected' : ''}>eSIM</option></select></div>
       </div>
-      <div><label class="text-sm text-slate-300">ICCID</label><input name="iccid" value="${d.iccid || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="validateICCIDField(this)"><p id="iccidFeedback" class="text-xs mt-1"></p></div>
+      <div>
+        <label class="text-sm text-slate-300">ICCID</label>
+        <div class="flex gap-2 mt-1">
+          <input id="iccidInput" name="iccid" value="${escapeHtml(d.iccid || '')}" class="flex-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="validateICCIDField(this)">
+          <button type="button" onclick="openIccidScanner()" class="px-3 py-2 bg-indigo-600 rounded-lg" title="Scansiona barcode ICCID"><i class="fa-solid fa-barcode"></i></button>
+        </div>
+        <p id="iccidFeedback" class="text-xs mt-1"></p>
+      </div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">PIN</label><input name="pin" value="${d.pin || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
         <div><label class="text-sm text-slate-300">PUK</label><input name="puk" value="${d.puk || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
@@ -189,7 +225,7 @@ function openFormModal(data = {}, editIndex = null) {
     const fd = new FormData(e.target);
     const iccid = fd.get('iccid');
     if (iccid && !isValidICCID(iccid)) { if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return; }
-    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: fd.get('operator'), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: chosenOperator(fd), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
   };
@@ -333,13 +369,18 @@ function renderCards() {
         ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="mt-2 text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1 utilizzo</button>` : ''}
       </div>
       ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
+      <div class="mt-3 flex flex-wrap gap-3 items-start bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
+        ${s.activationCode ? `<div class="text-center"><canvas data-qr="${encodeURIComponent(s.activationCode)}"></canvas><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
+        ${s.iccid ? `<div class="min-w-0 flex-1"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-[10px] text-slate-600 text-center">Barcode ICCID</p></div>` : ''}
+      </div>
       <div class="mt-3 flex flex-wrap gap-2">
-        <button onclick="showQR(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">QR</button>
+        <button onclick="showCodes(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">Codici</button>
         <button onclick="exportOne(${i})" class="text-xs bg-slate-600 text-white px-2 py-1 rounded">JSON</button>
         <button onclick="addAttachment(${i})" class="text-xs bg-purple-600 text-white px-2 py-1 rounded">Allegato</button>
       </div>
     </div>`;
   }).join('');
+  paintCodes(container);
 }
 
 function checkExpiryNotifications() {
@@ -374,16 +415,34 @@ function backupAll() {
 function openModal() { openFormModal({ type: 'physical' }); }
 function deleteSim(i) { if (confirm('Eliminare?')) { sims.splice(i, 1); saveData(); renderCards(); } }
 
-function showQR(i) {
+function paintCodes(root) {
+  root.querySelectorAll('canvas[data-qr]').forEach((canvas) => {
+    const value = decodeURIComponent(canvas.dataset.qr || '');
+    if (!value || typeof QRCode === 'undefined' || !QRCode.toCanvas) return;
+    QRCode.toCanvas(canvas, value, { width: 148, margin: 1, errorCorrectionLevel: 'M' }, () => {});
+  });
+  root.querySelectorAll('svg[data-barcode]').forEach((svg) => {
+    if (typeof JsBarcode === 'undefined' || !svg.dataset.barcode) return;
+    try {
+      JsBarcode(svg, svg.dataset.barcode, { format: 'CODE128', width: 1.5, height: 58, displayValue: true, fontSize: 13, margin: 6, background: '#ffffff', lineColor: '#111111' });
+    } catch (err) {}
+  });
+}
+
+function showCodes(i) {
   const s = sims[i];
-  const text = s.activationCode || s.iccid || s.number || 'Nessun dato';
-  if (typeof QRCode !== 'undefined') {
-    const modal = document.createElement('div');
-    modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
-    modal.innerHTML = `<div class="bg-slate-800 p-6 rounded-2xl text-center text-white"><h3 class="font-bold mb-4">QR Code</h3><div id="qrcode"></div><p class="text-xs mt-2 break-all">${text}</p><button onclick="this.closest('.fixed').remove()" class="mt-4 px-4 py-2 bg-slate-600 rounded">Chiudi</button></div>`;
-    document.body.appendChild(modal);
-    new QRCode(document.getElementById('qrcode'), { text, width: 200, height: 200 });
-  } else alert('QR: ' + text);
+  const modal = document.createElement('div');
+  modal.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4';
+  modal.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-lg text-center max-h-[90vh] overflow-y-auto">
+    <h3 class="font-bold text-lg mb-1">${escapeHtml(s.name || s.operator || 'Codici')}</h3>
+    <p class="text-xs text-slate-500 mb-4">Inquadra questi codici da un altro telefono</p>
+    ${s.activationCode ? `<div class="mb-4"><canvas data-qr="${encodeURIComponent(s.activationCode)}"></canvas><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
+    ${s.iccid ? `<div class="mb-4"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
+    ${!s.activationCode && !s.iccid ? '<p class="text-sm text-slate-500">Nessun codice salvato.</p>' : ''}
+    <button onclick="this.closest('.fixed').remove()" class="mt-2 px-4 py-2 bg-slate-800 text-white rounded-lg">Chiudi</button>
+  </div>`;
+  document.body.appendChild(modal);
+  paintCodes(modal);
 }
 
 function exportOne(i) {
@@ -421,11 +480,16 @@ function takeScanResult(raw) {
   showImportConfirmation(parseScannedCode(payload.text));
 }
 
-async function openQRScanner() {
+function openIccidScanner() { openQRScanner('iccid'); }
+
+async function openQRScanner(mode) {
+  scanMode = mode === 'iccid' ? 'iccid' : 'full';
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
-  modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
-  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-2">Scansiona SIM / eSIM</h3><p class="text-xs text-slate-400 mb-4">Inquadra il QR eSIM o il codice ICCID sulla SIM fisica</p><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">In attesa...</p><div class="flex gap-2 justify-center"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
+  modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-[80] p-4';
+  const title = scanMode === 'iccid' ? 'Scansiona barcode ICCID' : 'Scansiona QR eSIM';
+  const hint = scanMode === 'iccid' ? 'Inquadra il codice a barre stampato sulla SIM' : 'Inquadra il QR della eSIM';
+  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-2">${title}</h3><p class="text-xs text-slate-400 mb-4">${hint}</p><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">In attesa...</p><div class="flex gap-2 justify-center"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
   document.body.appendChild(modal);
   if (typeof Html5Qrcode === 'undefined') { document.getElementById('scan-result').textContent = 'Libreria scanner non caricata'; return; }
   try {
@@ -437,17 +501,40 @@ async function openQRScanner() {
   startScannerWithCurrentCamera();
 }
 
+function iccidFromScan(decodedText) {
+  const parsed = parseScannedCode(decodedText);
+  if (parsed.iccid) return parsed.iccid;
+  const digits = String(decodedText || '').replace(/\D/g, '');
+  if ((digits.length === 19 || digits.length === 20) && digits.startsWith('89')) return digits;
+  return '';
+}
+
 function startScannerWithCurrentCamera() {
   if (html5QrCode) html5QrCode.stop().catch(() => {});
-  html5QrCode = new Html5Qrcode('qr-reader');
-  const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+  const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+    ? (scanMode === 'iccid'
+      ? [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.CODABAR, Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.EAN_13]
+      : [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_128])
+    : undefined;
+  html5QrCode = new Html5Qrcode('qr-reader', formats ? { formatsToSupport: formats, verbose: false } : undefined);
+  const config = scanMode === 'iccid' ? { fps: 10, qrbox: { width: 300, height: 110 } } : { fps: 10, qrbox: { width: 250, height: 250 } };
   const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
   html5QrCode.start(cameraId, config, (decodedText) => {
-    document.getElementById('scan-result').textContent = 'Codice letto!';
+    const result = document.getElementById('scan-result');
+    if (scanMode === 'iccid') {
+      const iccid = iccidFromScan(decodedText);
+      if (!iccid) { if (result) result.textContent = 'Nessun ICCID in questo codice. Riprova.'; return; }
+      const input = document.getElementById('iccidInput');
+      if (input) { input.value = iccid; validateICCIDField(input); }
+      if (result) result.textContent = 'ICCID letto';
+      stopScanner();
+      return;
+    }
+    if (result) result.textContent = 'Codice letto!';
     const parsed = parseScannedCode(decodedText);
     stopScanner();
     setTimeout(() => showImportConfirmation(parsed), 300);
-  }, () => {}).catch(err => { document.getElementById('scan-result').textContent = 'Errore fotocamera: ' + err; });
+  }, () => {}).catch(err => { const result = document.getElementById('scan-result'); if (result) result.textContent = 'Errore fotocamera: ' + err; });
 }
 
 function switchCamera() {
@@ -458,7 +545,8 @@ function switchCamera() {
 }
 
 function stopScanner() {
-  if (html5QrCode) html5QrCode.stop().then(() => { html5QrCode.clear(); html5QrCode = null; }).catch(() => {});
+  scanMode = 'full';
+  if (html5QrCode) html5QrCode.stop().then(() => { html5QrCode.clear(); html5QrCode = null; }).catch(() => { html5QrCode = null; });
   const modal = document.getElementById('qrScannerModal');
   if (modal) modal.remove();
 }

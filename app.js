@@ -125,6 +125,10 @@ function openFormModal(data = {}, editIndex = null) {
   modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-lg text-white max-h-[90vh] overflow-y-auto">
     <h2 class="text-xl font-bold mb-4">${isEdit ? 'Modifica SIM' : 'Nuova SIM / eSIM'}</h2>
     <form id="simForm" class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-sm text-slate-300">Nome / Etichetta</label><input name="name" value="${d.name || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. SIM lavoro, eSIM viaggio"></div>
+        <div><label class="text-sm text-slate-300">Dispositivo</label><input name="device" value="${d.device || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. iPhone 15, Samsung S24"></div>
+      </div>
       <div><label class="text-sm text-slate-300">Operatore</label><input name="operator" value="${d.operator || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" required></div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${d.number || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
@@ -151,7 +155,7 @@ function openFormModal(data = {}, editIndex = null) {
     const fd = new FormData(e.target);
     const iccid = fd.get('iccid');
     if (iccid && !isValidICCID(iccid)) { if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return; }
-    const sim = { operator: fd.get('operator'), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: d.smdpAddress || '', matchingId: d.matchingId || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: fd.get('operator'), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: d.smdpAddress || '', matchingId: d.matchingId || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
   };
@@ -252,7 +256,7 @@ async function saveData() {
 
 function getFilteredSims() {
   let filtered = sims.filter(s => {
-    const matchSearch = !searchTerm || [s.operator, s.number, s.iccid, s.tags, s.pin].some(f => (f || '').toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchSearch = !searchTerm || [s.name, s.device, s.operator, s.number, s.iccid, s.tags, s.pin].some(f => (f || '').toLowerCase().includes(searchTerm.toLowerCase()));
     let matchType = true;
     if (filterType === 'esim') matchType = s.type === 'esim';
     else if (filterType === 'physical') matchType = s.type !== 'esim';
@@ -277,7 +281,7 @@ function renderCards() {
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
     return `<div class="card p-4">
       <div class="flex justify-between items-start">
-        <div><span class="font-bold text-lg">${s.operator || 'Sconosciuto'}</span><span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
+        <div><span class="font-bold text-lg">${s.name || s.operator || 'Sconosciuto'}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${s.device}</span>` : ''}<span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
         <div class="flex gap-2 text-sm">
           <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
           <button onclick="duplicateSim(${i})" class="text-amber-400">Duplica</button>

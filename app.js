@@ -401,9 +401,9 @@ function renderCards() {
         ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="mt-2 text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1 utilizzo</button>` : ''}
       </div>
       ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
-      <div class="mt-3 flex flex-wrap gap-3 items-start bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
-        ${s.activationCode ? `<div class="text-center shrink-0"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="168"></div><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
-        ${s.iccid ? `<div class="shrink-0 overflow-x-auto"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-[10px] text-slate-600 text-center">Barcode ICCID</p></div>` : ''}
+      <div class="mt-3 flex flex-col gap-3 bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
+        ${s.activationCode ? `<div class="text-center"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="180" class="inline-block"></div><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
+        ${s.iccid ? `<div class="text-center border-t border-slate-200 pt-3"><div data-qr="${encodeURIComponent(s.iccid)}" data-size="140" class="inline-block"></div><p class="text-[10px] text-slate-600 mt-1">QR ICCID</p><div class="overflow-x-auto mt-2"><svg data-barcode="${escapeHtml(s.iccid)}"></svg></div><p class="text-[10px] text-slate-600">Barcode ICCID</p></div>` : ''}
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <button onclick="showCodes(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">Codici</button>
@@ -448,13 +448,16 @@ function openModal() { openFormModal({ type: 'physical' }); }
 function deleteSim(i) { if (confirm('Eliminare?')) { sims.splice(i, 1); saveData(); renderCards(); } }
 
 function paintCodes(root) {
+  if (typeof QRCode === 'undefined') return;
   root.querySelectorAll('[data-qr]').forEach((el) => {
     if (el.dataset.painted) return;
     let value = el.getAttribute('data-qr') || '';
     try { value = decodeURIComponent(value); } catch {}
-    if (!value || typeof QRCode === 'undefined') return;
-    const size = Number(el.getAttribute('data-size')) || 168;
+    if (!value) return;
+    const size = Number(el.getAttribute('data-size')) || 180;
     el.innerHTML = '';
+    el.style.width = size + 'px';
+    el.style.height = size + 'px';
     new QRCode(el, { text: value, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
     el.dataset.painted = '1';
   });
@@ -473,8 +476,8 @@ function showCodes(i) {
   modal.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-lg text-center max-h-[90vh] overflow-y-auto">
     <h3 class="font-bold text-lg mb-1">${escapeHtml(s.name || s.operator || 'Codici')}</h3>
     <p class="text-xs text-slate-500 mb-4">Inquadra questi codici da un altro telefono</p>
-    ${s.activationCode ? `<div class="mb-4"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="280"></div><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
-    ${s.iccid ? `<div class="mb-4"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
+    ${s.activationCode ? `<div class="mb-4"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="280" class="inline-block"></div><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
+    ${s.iccid ? `<div class="mb-4 border-t pt-4"><div data-qr="${encodeURIComponent(s.iccid)}" data-size="220" class="inline-block"></div><p class="text-xs mt-1">QR ICCID</p><div class="overflow-x-auto mt-2"><svg data-barcode="${escapeHtml(s.iccid)}"></svg></div><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
     ${!s.activationCode && !s.iccid ? '<p class="text-sm text-slate-500">Nessun codice salvato.</p>' : ''}
     <button onclick="this.closest('.fixed').remove()" class="mt-2 px-4 py-2 bg-slate-800 text-white rounded-lg">Chiudi</button>
   </div>`;

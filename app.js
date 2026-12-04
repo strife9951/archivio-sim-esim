@@ -114,10 +114,68 @@ function slotFields(sim) {
   const max = device ? deviceMax(device) : 2;
   const slots = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${Number(sim.slot) === i + 1 ? 'selected' : ''}>Slot ${i + 1}</option>`).join('');
   const roles = ROLES.map((item) => `<option value="${item.value}" ${sim.role === item.value ? 'selected' : ''}>${item.label}</option>`).join('');
-  return `<div id="slotFields" class="${device ? 'grid grid-cols-2 gap-3' : 'hidden'}">
-    <div><label class="text-sm text-slate-300">Slot</label><select name="slot" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${slots}</select></div>
-    <div><label class="text-sm text-slate-300">Priorità</label><select name="role" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${roles}</select></div>
+  return `<div id="slotFields" class="${device ? '' : 'hidden'}">
+    <div class="grid grid-cols-2 gap-3">
+      <div><label class="text-sm text-slate-300">Slot</label><select name="slot" onchange="updateSlotHint()" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${slots}</select></div>
+      <div><label class="text-sm text-slate-300">Priorità</label><select name="role" onchange="updateSlotHint()" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${roles}</select></div>
+    </div>
+    <p id="slotHint" class="text-xs mt-1"></p>
   </div>`;
+}
+
+
+function slotConflict(sim, editIndex) {
+  if (!sim.deviceId) return null;
+  return sims.find((item, index) => item.deviceId === sim.deviceId && index !== editIndex && item.status !== 'archived' && item.slot === sim.slot) || null;
+}
+
+function primaryConflict(sim, editIndex) {
+  if (!sim.deviceId || sim.role !== 'primary') return null;
+  return sims.find((item, index) => item.deviceId === sim.deviceId && index !== editIndex && item.status !== 'archived' && item.role === 'primary') || null;
+}
+
+function resolveConflicts(sim, editIndex) {
+  const notes = [];
+  const occupant = slotConflict(sim, editIndex);
+  if (occupant) {
+    const previous = isFinite(editIndex) && sims[editIndex] && sims[editIndex].deviceId === sim.deviceId ? sims[editIndex].slot : null;
+    const free = [];
+    const device = findDevice(sim.deviceId);
+    for (let n = 1; n <= deviceMax(device); n++) {
+      if (n !== sim.slot && !sims.some((item, index) => item.deviceId === sim.deviceId && index !== editIndex && item !== occupant && item.slot === n)) free.push(n);
+    }
+    occupant.slot = previous && previous !== sim.slot ? previous : (free[0] || occupant.slot);
+    addHistory(occupant, 'Spostata allo slot ' + occupant.slot + ' per conflitto');
+    notes.push(occupant.name + ' spostata allo slot ' + occupant.slot);
+  }
+  const primary = primaryConflict(sim, editIndex);
+  if (primary && primary !== occupant) {
+    primary.role = 'secondary';
+    addHistory(primary, 'Diventata secondaria');
+    notes.push(primary.name + ' è ora secondaria');
+  } else if (primary && primary === occupant) {
+    primary.role = 'secondary';
+    notes.push(occupant.name + ' è ora secondaria');
+  }
+  return notes;
+}
+
+function updateSlotHint() {
+  const form = document.getElementById('simForm');
+  const hint = document.getElementById('slotHint');
+  if (!form || !hint) return;
+  const deviceId = form.querySelector('[name="deviceId"]').value;
+  const slot = parseInt(form.querySelector('[name="slot"]').value, 10);
+  const role = form.querySelector('[name="role"]').value;
+  const editIndex = Number(form.dataset.editIndex);
+  const probe = { deviceId, slot, role };
+  const occupant = slotConflict(probe, editIndex);
+  const primary = primaryConflict(probe, editIndex);
+  const parts = [];
+  if (occupant) parts.push('Slot ' + slot + ' è di ' + (occupant.name || occupant.operator) + ': al salvataggio viene spostata');
+  if (primary) parts.push((primary.name || primary.operator) + ' è già principale: diventerà secondaria');
+  hint.textContent = parts.join('. ');
+  hint.className = 'text-xs mt-1 ' + (parts.length ? 'text-amber-400' : 'text-slate-500');
 }
 
 function refreshSlotFields() {
@@ -543,7 +601,7 @@ function openFormModal(data = {}, editIndex = null) {
   modal.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4';
   modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-lg text-white max-h-[90vh] overflow-y-auto">
     <h2 class="text-xl font-bold mb-4">${isEdit ? 'Modifica SIM' : 'Nuova SIM / eSIM'}</h2>
-    <form id="simForm" class="space-y-3">
+    <form id="simForm" data-edit-index="${isEdit ? editIndex : -1}" class="space-y-3">
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Nome / Etichetta</label><input name="name" value="${d.name || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. SIM lavoro, eSIM viaggio"></div>
         ${deviceOptions(d.deviceId || '')}
@@ -582,6 +640,7 @@ function openFormModal(data = {}, editIndex = null) {
     </form>
   </div>`;
   document.body.appendChild(modal);
+  updateSlotHint();
   modal.querySelector('#simForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -596,8 +655,8 @@ function openFormModal(data = {}, editIndex = null) {
       const count = simsOn(sim.deviceId, isEdit ? editIndex : -1);
       if (device && count >= deviceMax(device) && !confirm(device.name + ' ha già ' + deviceMax(device) + ' SIM. Assegnarla comunque?')) return;
       const mates = sims.filter((item, index) => item.deviceId === sim.deviceId && index !== (isEdit ? editIndex : -1) && item.status !== 'archived');
-      if (mates.some((item) => item.slot === sim.slot) && !confirm('Lo slot ' + sim.slot + ' è già occupato. Salvare comunque?')) return;
-      if (sim.role === 'primary' && mates.some((item) => item.role === 'primary') && !confirm('C\'è già una SIM principale. Salvare comunque?')) return;
+      const resolved = resolveConflicts(sim, isEdit ? editIndex : -1);
+      if (resolved.length) sim.notes = [sim.notes, 'Conflitti risolti: ' + resolved.join('; ')].filter(Boolean).join('\n');
     }
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;

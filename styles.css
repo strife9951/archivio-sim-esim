@@ -1,0 +1,10 @@
+.modal-overlay { transition: opacity 0.2s ease; }
+.card { transition: all 0.2s ease; }
+.card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+.status-attiva { background-color: #dcfce7; color: #166534; }
+.status-inattiva { background-color: #fef3c7; color: #92400e; }
+.status-scaduta { background-color: #fee2e2; color: #991b1b; }
+.status-in_attesa { background-color: #e0e7ff; color: #3730a3; }
+.type-physical { background-color: #dbeafe; color: #1e40af; }
+.type-esim { background-color: #f3e8ff; color: #6b21a8; }
+#qrcode canvas { margin: 0 auto; }

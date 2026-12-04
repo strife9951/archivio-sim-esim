@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#4f46e5">
   <title>Archivio SIM & eSIM</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -15,11 +14,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style>
-    .modal-overlay { transition: opacity 0.2s ease; }
-    .card { transition: all 0.2s ease; }
-    .card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen text-gray-900 dark:text-gray-100 transition-colors">
   <div class="max-w-7xl mx-auto px-4 py-6 md:py-8 pb-24 md:pb-8">
@@ -30,11 +25,15 @@
         </h1>
         <p class="text-gray-600 dark:text-gray-300 mt-1">Gestisci e archivia le tue SIM fisiche e eSIM (locale + Neon Postgres Cloud)</p>
       </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="toggleTheme()" class="px-3 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg">Tema</button>
+        <button onclick="openCloudSettings()" class="px-4 py-2 bg-green-700 text-white rounded-lg">Neon</button>
+        <button onclick="openQRScanner()" class="px-4 py-2 bg-orange-600 text-white rounded-lg">Scansiona QR</button>
+        <button onclick="openModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">Aggiungi</button>
+      </div>
     </header>
-    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
-      <p class="text-lg">Versione completa dell'app. Ricarica se necessario.</p>
-      <p class="mt-4 text-sm text-gray-500">Il file intero con tutte le funzioni è stato preparato. Se non vedi tutto, attendi il prossimo deploy.</p>
-    </div>
+    <div id="app"></div>
   </div>
+  <script src="app.js"></script>
 </body>
 </html>

@@ -1024,26 +1024,25 @@ function cardHtml(s, options = {}) {
   const roleTone = s.role === 'primary' ? 'bg-indigo-500/20 text-indigo-200' : s.role === 'backup' ? 'bg-slate-700 text-slate-300' : 'bg-slate-700 text-slate-200';
   return `<div class="card relative overflow-hidden p-4 pl-5">
       <div class="absolute left-0 top-5 bottom-5 w-1 rounded-r-full ${s.role === 'primary' ? 'bg-indigo-400' : s.type === 'esim' ? 'bg-violet-500' : 'bg-blue-500'}"></div>
-      <div class="flex items-start gap-3">
+      <div class="flex items-start justify-between gap-2">
+        <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}${validateSim({ ...s, _index: i }).length ? ' <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm" title="Dati da verificare"></i>' : ''}</h3>
+        <div class="flex gap-2 text-xs shrink-0 pt-1">
+          ${s.status === 'archived' ? `<button onclick="restoreSim(${i})" class="text-emerald-400">Ripristina</button>` : ''}
+          <button onclick="editSim(${i})" class="text-indigo-300">Modifica</button>
+          <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
+        </div>
+      </div>
+      ${s.number ? `<p class="mt-1 text-lg font-semibold text-cyan-300 tracking-wide whitespace-nowrap">${escapeHtml(s.number)}</p>` : ''}
+      ${s.operator && s.operator !== 'Altro' ? `<p class="text-sm text-slate-400">${escapeHtml(s.operator)}</p>` : ''}
+      <div class="mt-3 flex items-start gap-3">
         <div class="min-w-0 flex-1">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}${validateSim({ ...s, _index: i }).length ? ' <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm" title="Dati da verificare"></i>' : ''}</h3>
-              ${s.number ? `<p class="mt-1 text-lg font-semibold text-cyan-300 tracking-wide">${escapeHtml(s.number)}</p>` : ''}${s.operator && s.operator !== 'Altro' ? `<p class="text-sm text-slate-400">${escapeHtml(s.operator)}</p>` : ''}
-            </div>
-            <div class="flex gap-2 text-xs shrink-0 pt-1">
-              ${s.status === 'archived' ? `<button onclick="restoreSim(${i})" class="text-emerald-400">Ripristina</button>` : ''}
-              <button onclick="editSim(${i})" class="text-indigo-300">Modifica</button>
-              <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
-            </div>
-          </div>
-          <div class="mt-3 flex items-center gap-2 min-w-0 flex-wrap">
+          <div class="flex items-center gap-2 min-w-0 flex-wrap">
             ${s.slot ? `<span class="shrink-0 w-6 h-6 rounded-md bg-slate-700 text-xs flex items-center justify-center font-semibold">${s.slot}</span>` : ''}
             ${s.role ? `<span class="shrink-0 text-xs px-2 py-1 rounded-full ${roleTone}">${roleLabel(s.role)}</span>` : ''}
             <span class="shrink-0 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
             ${!options.hideDevice && deviceLabel(s) ? `<span class="text-xs text-slate-400 truncate"><i class="fa-solid ${findDevice(s.deviceId) ? deviceIcon(findDevice(s.deviceId).type) : 'fa-mobile-screen'} mr-1"></i>${escapeHtml(deviceLabel(s))}</span>` : ''}
           </div>
-          ${s.iccid ? `<p class="text-xs mt-2 ${luhnStatus(s.iccid).ok ? 'text-emerald-400' : 'text-amber-400'}">ICCID ${escapeHtml(s.iccid)} · ${luhnStatus(s.iccid).text}</p>` : ''}
+          ${s.iccid ? `<p class="text-xs mt-2 ${luhnStatus(s.iccid).ok ? 'text-emerald-400' : 'text-amber-400'} break-all">ICCID ${escapeHtml(s.iccid)} · ${luhnStatus(s.iccid).text}</p>` : ''}
         </div>
         ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-xl p-1.5" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="72"></div></button>` : ''}
       </div>

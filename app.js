@@ -53,18 +53,36 @@ function toggleView() {
   renderCards();
 }
 
-function isValidICCID(iccid) {
-  const cleaned = (iccid || '').replace(/[^0-9]/g, '');
-  if (cleaned.length !== 19 && cleaned.length !== 20) return false;
+function iccidDigits(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function luhnCheck(digits) {
   let sum = 0;
-  const parity = cleaned.length % 2;
-  for (let i = 0; i < cleaned.length; i++) {
-    let digit = parseInt(cleaned[i]);
-    if (i % 2 === parity) digit *= 2;
-    if (digit > 9) digit -= 9;
+  let doubleIt = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = digits.charCodeAt(i) - 48;
+    if (doubleIt) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
     sum += digit;
+    doubleIt = !doubleIt;
   }
   return sum % 10 === 0;
+}
+
+function luhnStatus(iccid) {
+  const digits = iccidDigits(iccid);
+  if (!digits) return { ok: true, text: '' };
+  if (!digits.startsWith('89')) return { ok: false, text: 'ICCID non inizia con 89' };
+  if (digits.length !== 19 && digits.length !== 20) return { ok: false, text: 'ICCID: servono 19 o 20 cifre' };
+  if (!luhnCheck(digits)) return { ok: false, text: 'Luhn non valido: la cifra di controllo non torna' };
+  return { ok: true, text: 'Luhn valido' };
+}
+
+function isValidICCID(iccid) {
+  return luhnStatus(iccid).ok && iccidDigits(iccid).length > 0;
 }
 
 function escapeHtml(value) {
@@ -295,9 +313,8 @@ function fieldFeedback(id, ok, text) {
 }
 
 function validateICCIDField(input) {
-  if (!input.value) { fieldFeedback('iccidFeedback', true, ''); return; }
-  const issues = validateSim({ iccid: input.value, type: 'physical' }).filter((item) => item.startsWith('ICCID'));
-  fieldFeedback('iccidFeedback', !issues.length, issues[0] || 'ICCID valido');
+  const status = luhnStatus(input.value);
+  fieldFeedback('iccidFeedback', status.ok, status.text);
 }
 
 function liveValidate(input, kind) {
@@ -413,7 +430,8 @@ function importRecords(records) {
   });
   saveData();
   renderCards();
-  alert('Import completato\nNuove: ' + added + '\nAggiornate (ICCID già presente): ' + updated);
+  const badLuhn = records.filter((record) => record.iccid && !luhnStatus(record.iccid).ok).length;
+  alert('Import completato\nNuove: ' + added + '\nAggiornate (ICCID già presente): ' + updated + (badLuhn ? '\nLuhn non valido: ' + badLuhn : ''));
 }
 
 function importFile() {
@@ -541,6 +559,7 @@ function renderCards() {
             <span class="shrink-0 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
           <p class="text-sm text-slate-300 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
+          ${s.iccid ? `<p class="text-xs mt-1 ${luhnStatus(s.iccid).ok ? 'text-emerald-400' : 'text-amber-400'}">ICCID ${escapeHtml(s.iccid)} · ${luhnStatus(s.iccid).text}</p>` : ''}
         </div>
         ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-xl p-1.5" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="72"></div></button>` : ''}
       </div>

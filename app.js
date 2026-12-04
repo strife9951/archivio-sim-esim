@@ -15,7 +15,7 @@ const OPERATORS = ['TIM','Vodafone','WindTre','Iliad','Fastweb','ho.','Kena','Ve
 function operatorFields(current) {
   const value = current || '';
   const known = OPERATORS.includes(value);
-  const options = OPERATORS.map((op) => `<option value="${escapeHtml(op)}" ${(known ? value === op : op === 'Altro') ? 'selected' : ''}>${escapeHtml(op)}</option>`).join('');
+  const options = `<option value="" ${!value ? 'selected' : ''}>Seleziona</option>` + OPERATORS.map((op) => `<option value="${escapeHtml(op)}" ${value === op ? 'selected' : ''}>${escapeHtml(op)}</option>`).join('');
   const custom = known || !value ? '' : value;
   return `<div>
     <label class="text-sm text-slate-300">Operatore</label>
@@ -35,7 +35,7 @@ function toggleCustomOperator(select) {
 
 function chosenOperator(fd) {
   const selected = fd.get('operator') || '';
-  if (selected === 'Altro') return (fd.get('operatorCustom') || '').trim() || 'Altro';
+  if (selected === 'Altro') return (fd.get('operatorCustom') || '').trim();
   return selected;
 }
 
@@ -390,7 +390,7 @@ function renderCards() {
           <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
         </div>
       </div>
-      <p class="text-sm text-slate-300 mt-2">${escapeHtml(s.operator || '')}${s.number ? ' · ' + escapeHtml(s.number) : ''}${s.iccid ? ' · ICCID: ' + escapeHtml(s.iccid) : ''}</p>
+      <p class="text-sm text-slate-300 mt-2">${escapeHtml(s.operator && s.operator !== 'Altro' ? s.operator : '')}${s.number ? ' · ' + escapeHtml(s.number) : ''}${s.iccid ? ' · ICCID: ' + escapeHtml(s.iccid) : ''}</p>
       ${s.smdpAddress ? `<p class="text-xs text-slate-400 mt-1">SM-DP+: ${escapeHtml(s.smdpAddress)}</p>` : ''}
       ${s.matchingId ? `<p class="text-xs text-slate-400 break-all">Matching ID: ${escapeHtml(s.matchingId)}</p>` : ''}
       ${s.pin ? `<p class="text-xs text-slate-400">PIN: ${s.pin} ${s.puk ? '· PUK: ' + s.puk : ''}</p>` : ''}
@@ -402,7 +402,7 @@ function renderCards() {
       </div>
       ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
       <div class="mt-3 flex flex-wrap gap-3 items-start bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
-        ${s.activationCode ? `<div class="text-center shrink-0"><canvas data-qr="${encodeURIComponent(s.activationCode)}" data-size="168"></canvas><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
+        ${s.activationCode ? `<div class="text-center shrink-0"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="168"></div><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
         ${s.iccid ? `<div class="shrink-0 overflow-x-auto"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-[10px] text-slate-600 text-center">Barcode ICCID</p></div>` : ''}
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
@@ -448,12 +448,15 @@ function openModal() { openFormModal({ type: 'physical' }); }
 function deleteSim(i) { if (confirm('Eliminare?')) { sims.splice(i, 1); saveData(); renderCards(); } }
 
 function paintCodes(root) {
-  root.querySelectorAll('canvas[data-qr]').forEach((canvas) => {
-    let value = canvas.getAttribute('data-qr') || '';
+  root.querySelectorAll('[data-qr]').forEach((el) => {
+    if (el.dataset.painted) return;
+    let value = el.getAttribute('data-qr') || '';
     try { value = decodeURIComponent(value); } catch {}
-    if (!value || typeof QRCode === 'undefined' || !QRCode.toCanvas) return;
-    const width = Number(canvas.getAttribute('data-size')) || 280;
-    QRCode.toCanvas(canvas, value, { width, margin: 2, errorCorrectionLevel: 'M' }, () => {});
+    if (!value || typeof QRCode === 'undefined') return;
+    const size = Number(el.getAttribute('data-size')) || 168;
+    el.innerHTML = '';
+    new QRCode(el, { text: value, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+    el.dataset.painted = '1';
   });
   root.querySelectorAll('svg[data-barcode]').forEach((svg) => {
     if (typeof JsBarcode === 'undefined' || !svg.dataset.barcode) return;
@@ -470,7 +473,7 @@ function showCodes(i) {
   modal.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-lg text-center max-h-[90vh] overflow-y-auto">
     <h3 class="font-bold text-lg mb-1">${escapeHtml(s.name || s.operator || 'Codici')}</h3>
     <p class="text-xs text-slate-500 mb-4">Inquadra questi codici da un altro telefono</p>
-    ${s.activationCode ? `<div class="mb-4"><canvas data-qr="${encodeURIComponent(s.activationCode)}" data-size="320"></canvas><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
+    ${s.activationCode ? `<div class="mb-4"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="280"></div><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
     ${s.iccid ? `<div class="mb-4"><svg data-barcode="${escapeHtml(s.iccid)}"></svg><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
     ${!s.activationCode && !s.iccid ? '<p class="text-sm text-slate-500">Nessun codice salvato.</p>' : ''}
     <button onclick="this.closest('.fixed').remove()" class="mt-2 px-4 py-2 bg-slate-800 text-white rounded-lg">Chiudi</button>

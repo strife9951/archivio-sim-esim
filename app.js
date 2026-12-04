@@ -38,45 +38,89 @@ function isValidICCID(iccid) {
   return sum % 10 === 0;
 }
 
-function parseScannedCode(text) {
-  const result = { operator: '', number: '', iccid: '', type: 'physical', activationCode: '', smdpAddress: '', matchingId: '', notes: 'Importato da scansione', tags: 'scan', maxUses: null, usedCount: 0, expiry: '', pin: '', puk: '', history: [], attachment: null };
-  const clean = (text || '').trim();
-  if (clean.startsWith('LPA:')) {
-    result.type = 'esim';
-    result.activationCode = clean;
-    result.tags = 'qr,esim';
-    const parts = clean.split('$');
-    result.smdpAddress = parts[1] || '';
-    result.matchingId = parts[2] || '';
-    const domain = result.smdpAddress.toLowerCase();
-    if (domain.includes('vodafone')) result.operator = 'Vodafone';
-    else if (domain.includes('tim')) result.operator = 'TIM';
-    else if (domain.includes('wind')) result.operator = 'WindTre';
-    else if (domain.includes('iliad')) result.operator = 'Iliad';
-    else if (domain.includes('fastweb')) result.operator = 'Fastweb';
-    else if (domain.includes('ho')) result.operator = 'ho.';
-    else if (domain.includes('poste')) result.operator = 'PosteMobile';
-    else if (domain.includes('kena')) result.operator = 'Kena';
-    else if (domain.includes('very')) result.operator = 'Very Mobile';
-    else result.operator = 'eSIM';
-    result.notes = 'Importato da QR eSIM';
-  } else if (isValidICCID(clean)) {
-    result.iccid = clean.replace(/[^0-9]/g, '');
-    result.operator = 'SIM fisica';
-    result.notes = 'ICCID scansionato da SIM fisica';
-    result.tags = 'physical,iccid';
-  } else {
-    const iccidMatch = clean.match(/\b(89\d{17,18})\b/);
-    if (iccidMatch && isValidICCID(iccidMatch[1])) {
-      result.iccid = iccidMatch[1];
-      result.operator = 'SIM fisica';
-      result.notes = 'ICCID estratto da scansione';
-    } else {
-      result.activationCode = clean;
-      result.type = 'esim';
-      result.operator = 'eSIM';
-    }
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '&#39;' }[ch]));
+}
+
+function guessOperator(domain) {
+  const value = (domain || '').toLowerCase();
+  const rules = [
+    ['vodafone', 'Vodafone'], ['windtre', 'WindTre'], ['wind', 'WindTre'], ['iliad', 'Iliad'],
+    ['fastweb', 'Fastweb'], ['postemobile', 'PosteMobile'], ['poste', 'PosteMobile'],
+    ['kena', 'Kena'], ['very', 'Very Mobile'], ['ho-mobile', 'ho.'], ['homobile', 'ho.'],
+    ['tim.it', 'TIM'], ['telecomitalia', 'TIM'], ['coopvoce', 'CoopVoce'],
+    ['airalo', 'Airalo'], ['holafly', 'Holafly'], ['nomad', 'Nomad'], ['saily', 'Saily'],
+    ['ubigi', 'Ubigi'], ['truphone', 'Truphone'], ['1global', '1Global'], ['gigsky', 'GigSky'],
+    ['orange', 'Orange'], ['movistar', 'Movistar'], ['telefonica', 'Telefonica'],
+    ['t-mobile', 'T-Mobile'], ['verizon', 'Verizon'], ['att.com', 'AT&T'],
+    ['three.co', 'Three'], ['ee.co', 'EE'], ['o2.', 'O2'], ['giffgaff', 'giffgaff'],
+    ['lycamobile', 'Lycamobile'], ['lebara', 'Lebara'], ['esimgo', 'eSIM Go'],
+    ['airhub', 'Airhub'], ['maya.net', 'Maya'], ['keepgo', 'Keepgo'], ['yesim', 'Yesim'],
+    ['bnesim', 'BNESIM'], ['redteago', 'RedteaGO'], ['esim.me', 'eSIM.me']
+  ];
+  for (const [needle, name] of rules) if (value.includes(needle)) return name;
+  if (/(^|\.)tim\./.test(value) || value.includes('smdp.tim')) return 'TIM';
+  return '';
+}
+
+function extractLpa(raw) {
+  let text = String(raw || '').trim().replace(/^\uFEFF/, '');
+  try { text = decodeURIComponent(text); } catch {}
+  const card = text.match(/[?&](?:carddata|lpa|ac)=([^&\s]+)/i);
+  if (card) {
+    try { text = decodeURIComponent(card[1]); } catch { text = card[1]; }
   }
+  text = text.replace(/\s*\$\s*/g, '$').trim();
+  const withPrefix = text.match(/LPA:\s*1\$\S+/i);
+  if (withPrefix) return withPrefix[0].replace(/^lpa:/i, 'LPA:').replace(/\s+/g, '');
+  const bare = text.match(/(?:^|[\s"'])1\$[A-Za-z0-9.-]+\$\S+/);
+  if (bare) return 'LPA:' + bare[0].trim().replace(/^["']/, '');
+  return '';
+}
+
+function parseScannedCode(text) {
+  const result = { name: '', operator: '', number: '', iccid: '', type: 'physical', activationCode: '', smdpAddress: '', matchingId: '', confirmationCode: '', notes: 'Importato da scansione', tags: 'scan', maxUses: null, usedCount: 0, expiry: '', pin: '', puk: '', history: [], attachment: null };
+  const clean = String(text || '').trim();
+  const lpa = extractLpa(clean);
+  if (lpa) {
+    result.type = 'esim';
+    result.activationCode = lpa;
+    result.tags = 'qr,esim';
+    const body = lpa.slice(4);
+    const parts = body.split('$');
+    result.smdpAddress = (parts[1] || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    result.matchingId = parts[2] || '';
+    const extra = parts.slice(3).filter(Boolean);
+    const needsConfirm = extra.some((part) => part === '1');
+    const host = result.smdpAddress.split('/')[0];
+    result.operator = guessOperator(host) || host || 'eSIM';
+    result.name = result.operator;
+    result.notes = [
+      'Importato da QR eSIM',
+      result.smdpAddress ? 'SM-DP+: ' + result.smdpAddress : '',
+      result.matchingId ? 'Matching ID: ' + result.matchingId : '',
+      needsConfirm ? 'Serve un confirmation code (non è nel QR: inseriscilo a mano)' : ''
+    ].filter(Boolean).join('\n');
+    return result;
+  }
+  const digits = clean.replace(/[^0-9]/g, '');
+  const iccidMatch = clean.match(/\b(89\d{17,18})\b/);
+  const candidate = (iccidMatch && iccidMatch[1]) || ((digits.length === 19 || digits.length === 20) && digits.startsWith('89') ? digits : '');
+  if (candidate) {
+    result.iccid = candidate;
+    result.type = 'physical';
+    result.operator = 'SIM fisica';
+    result.name = 'SIM ' + result.iccid.slice(-4);
+    const valid = isValidICCID(candidate);
+    result.notes = valid ? 'ICCID letto dal codice' : 'ICCID letto dal codice, controllo Luhn non superato';
+    result.tags = 'physical,iccid';
+    return result;
+  }
+  result.type = 'esim';
+  result.activationCode = clean;
+  result.operator = 'eSIM';
+  result.name = 'eSIM';
+  result.notes = 'QR non in formato LPA. Testo salvato nel codice attivazione.';
   return result;
 }
 
@@ -124,7 +168,12 @@ function openFormModal(data = {}, editIndex = null) {
         <div><label class="text-sm text-slate-300">PIN</label><input name="pin" value="${d.pin || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
         <div><label class="text-sm text-slate-300">PUK</label><input name="puk" value="${d.puk || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
       </div>
-      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${d.activationCode || ''}</textarea></div>
+      <div><label class="text-sm text-slate-300">Codice attivazione / LPA</label><textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${escapeHtml(d.activationCode || '')}</textarea></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-sm text-slate-300">SM-DP+</label><input name="smdpAddress" value="${escapeHtml(d.smdpAddress || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="server operatore"></div>
+        <div><label class="text-sm text-slate-300">Matching ID</label><input name="matchingId" value="${escapeHtml(d.matchingId || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
+      </div>
+      <div><label class="text-sm text-slate-300">Confirmation code</label><input name="confirmationCode" value="${escapeHtml(d.confirmationCode || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="Solo se l'operatore lo ha inviato a parte"></div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Max utilizzi</label><input name="maxUses" type="number" value="${d.maxUses || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="Illimitato"></div>
         <div><label class="text-sm text-slate-300">Scadenza</label><input name="expiry" type="date" value="${d.expiry || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"></div>
@@ -140,7 +189,7 @@ function openFormModal(data = {}, editIndex = null) {
     const fd = new FormData(e.target);
     const iccid = fd.get('iccid');
     if (iccid && !isValidICCID(iccid)) { if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return; }
-    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: fd.get('operator'), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: d.smdpAddress || '', matchingId: d.matchingId || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: fd.get('operator'), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
   };
@@ -241,7 +290,7 @@ async function saveData() {
 
 function getFilteredSims() {
   let filtered = sims.filter(s => {
-    const matchSearch = !searchTerm || [s.name, s.device, s.operator, s.number, s.iccid, s.tags, s.pin].some(f => (f || '').toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchSearch = !searchTerm || [s.name, s.device, s.operator, s.number, s.iccid, s.tags, s.pin, s.smdpAddress, s.matchingId].some(f => (f || '').toLowerCase().includes(searchTerm.toLowerCase()));
     let matchType = true;
     if (filterType === 'esim') matchType = s.type === 'esim';
     else if (filterType === 'physical') matchType = s.type !== 'esim';
@@ -273,7 +322,9 @@ function renderCards() {
           <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
         </div>
       </div>
-      <p class="text-sm text-slate-300 mt-2">${s.number || '-'} · ICCID: ${s.iccid || '-'}</p>
+      <p class="text-sm text-slate-300 mt-2">${escapeHtml(s.operator || '')}${s.number ? ' · ' + escapeHtml(s.number) : ''}${s.iccid ? ' · ICCID: ' + escapeHtml(s.iccid) : ''}</p>
+      ${s.smdpAddress ? `<p class="text-xs text-slate-400 mt-1">SM-DP+: ${escapeHtml(s.smdpAddress)}</p>` : ''}
+      ${s.matchingId ? `<p class="text-xs text-slate-400 break-all">Matching ID: ${escapeHtml(s.matchingId)}</p>` : ''}
       ${s.pin ? `<p class="text-xs text-slate-400">PIN: ${s.pin} ${s.puk ? '· PUK: ' + s.puk : ''}</p>` : ''}
       ${s.tags ? `<div class="mt-2"><span class="chip">${s.tags}</span></div>` : ''}
       <div class="mt-3">

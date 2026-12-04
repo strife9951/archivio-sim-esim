@@ -35,26 +35,85 @@ function isValidICCID(iccid) {
 }
 
 function parseEsimQR(text) {
-  const result = { operator: '', number: '', iccid: '', type: 'esim', activationCode: text, smdpAddress: '', matchingId: '', notes: 'Importato da scanner QR', tags: 'qr', maxUses: null, usedCount: 0, expiry: '', history: [], attachment: null };
-  if (text.startsWith('LPA:')) {
-    const parts = text.split('$');
-    if (parts.length >= 2) {
-      result.smdpAddress = parts[1] || '';
-      result.matchingId = parts[2] || '';
-      if (result.smdpAddress.includes('vodafone')) result.operator = 'Vodafone';
-      else if (result.smdpAddress.includes('tim')) result.operator = 'TIM';
-      else if (result.smdpAddress.includes('wind')) result.operator = 'WindTre';
-      else if (result.smdpAddress.includes('iliad')) result.operator = 'Iliad';
-      else if (result.smdpAddress.includes('fastweb')) result.operator = 'Fastweb';
-      else if (result.smdpAddress.includes('ho')) result.operator = 'ho.';
-      else result.operator = 'eSIM';
-    }
-  } else if (isValidICCID(text)) {
-    result.iccid = text.replace(/[^0-9]/g, '');
-    result.operator = 'SIM da ICCID';
-    result.type = 'physical';
+  const result = {
+    operator: '',
+    number: '',
+    iccid: '',
+    type: 'esim',
+    activationCode: text,
+    smdpAddress: '',
+    matchingId: '',
+    notes: 'Importato automaticamente da QR',
+    tags: 'qr,auto',
+    maxUses: null,
+    usedCount: 0,
+    expiry: '',
+    history: [],
+    attachment: null
+  };
+
+  const clean = (text || '').trim();
+
+  // Standard LPA format
+  if (clean.startsWith('LPA:')) {
+    const parts = clean.split('$');
+    result.smdpAddress = parts[1] || '';
+    result.matchingId = parts[2] || '';
+    result.activationCode = clean;
+
+    const domain = result.smdpAddress.toLowerCase();
+    if (domain.includes('vodafone')) result.operator = 'Vodafone';
+    else if (domain.includes('tim.it') || domain.includes('tim.')) result.operator = 'TIM';
+    else if (domain.includes('wind') || domain.includes('windtre')) result.operator = 'WindTre';
+    else if (domain.includes('iliad')) result.operator = 'Iliad';
+    else if (domain.includes('fastweb')) result.operator = 'Fastweb';
+    else if (domain.includes('ho-mobile') || domain.includes('ho.')) result.operator = 'ho.';
+    else if (domain.includes('poste')) result.operator = 'PosteMobile';
+    else if (domain.includes('kena')) result.operator = 'Kena';
+    else if (domain.includes('very')) result.operator = 'Very Mobile';
+    else if (domain.includes('lycamobile')) result.operator = 'Lycamobile';
+    else result.operator = 'eSIM';
   }
+  // ICCID only
+  else if (isValidICCID(clean)) {
+    result.iccid = clean.replace(/[^0-9]/g, '');
+    result.operator = 'SIM (ICCID)';
+    result.type = 'physical';
+    result.activationCode = '';
+    result.notes = 'Importato da ICCID via QR';
+  }
+  // Try to extract ICCID from mixed text
+  else {
+    const iccidMatch = clean.match(/\b(89\d{17,18})\b/);
+    if (iccidMatch && isValidICCID(iccidMatch[1])) {
+      result.iccid = iccidMatch[1];
+    }
+    result.operator = 'eSIM (QR)';
+  }
+
   return result;
+}
+
+function showImportConfirmation(parsed) {
+  const summary = [
+    'Operatore: ' + (parsed.operator || '-'),
+    'Tipo: ' + parsed.type,
+    parsed.iccid ? 'ICCID: ' + parsed.iccid : '',
+    parsed.smdpAddress ? 'SM-DP+: ' + parsed.smdpAddress : '',
+    parsed.matchingId ? 'Matching ID: ' + parsed.matchingId : '',
+    'Codice: ' + (parsed.activationCode || '').substring(0, 80) + (parsed.activationCode.length > 80 ? '...' : '')
+  ].filter(Boolean).join('\n');
+
+  if (confirm('Dati estratti dal QR:\n\n' + summary + '\n\nImportare automaticamente?')) {
+    addHistory(parsed, 'Importato da QR');
+    sims.push(parsed);
+    saveData();
+    renderCards();
+    alert('eSIM importata con successo!');
+  } else {
+    // Fallback to manual edit
+    openPrefilledModal(parsed);
+  }
 }
 
 function addHistory(sim, action) {
@@ -192,9 +251,7 @@ function renderCards() {
   }
   container.innerHTML = filtered.map((s) => {
     const i = sims.indexOf(s);
-    const iccidValid = s.iccid ? isValidICCID(s.iccid) : true;
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
-    const useWarn = s.maxUses && s.usedCount >= s.maxUses;
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
     return `
       <div class="card p-4">
@@ -227,11 +284,6 @@ function renderCards() {
       </div>
     `;
   }).join('');
-}
-
-function showHistory(i) {
-  const h = sims[i].history || [];
-  alert(h.length ? h.map(x => x.date.substring(0,16) + ' - ' + x.action).join('\n') : 'Nessuno storico');
 }
 
 function checkExpiryNotifications() {
@@ -329,7 +381,7 @@ function takeScanResult(raw) {
   try { payload = JSON.parse(raw); } catch { return; }
   if (!payload?.text) return;
   localStorage.removeItem('esim_scan_result');
-  openPrefilledModal(parseEsimQR(payload.text));
+  showImportConfirmation(parseEsimQR(payload.text));
 }
 
 async function openQRScanner() {
@@ -370,7 +422,7 @@ function startScannerWithCurrentCamera() {
   const config = { fps: 10, qrbox: { width: 250, height: 250 } };
   const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
   html5QrCode.start(cameraId, config, (decodedText) => {
-    document.getElementById('scan-result').textContent = 'Trovato!';
+    document.getElementById('scan-result').textContent = 'QR letto!';
     const scanning = new URLSearchParams(location.search).get('scan') === '1';
     if (scanning && window.opener) {
       localStorage.setItem('esim_scan_result', JSON.stringify({ text: decodedText, at: Date.now() }));
@@ -380,7 +432,7 @@ function startScannerWithCurrentCamera() {
     }
     const parsed = parseEsimQR(decodedText);
     stopScanner();
-    setTimeout(() => openPrefilledModal(parsed), 300);
+    setTimeout(() => showImportConfirmation(parsed), 300);
   }, () => {}).catch(err => { document.getElementById('scan-result').textContent = 'Errore fotocamera: ' + err; });
 }
 

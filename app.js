@@ -60,6 +60,22 @@ function defaultMaxSims(type) {
   return type === 'tablet' || type === 'watch' ? 1 : 2;
 }
 
+function guessType(name) {
+  const value = (name || '').toLowerCase();
+  if (/ipad|tablet|tab /.test(value)) return 'tablet';
+  if (/router|modem|fritz|cudy|tp-link|archer/.test(value)) return 'router';
+  if (/watch|orologio|apple watch/.test(value)) return 'watch';
+  return 'phone';
+}
+
+function deviceIcon(type) {
+  return { phone: 'fa-mobile-screen', tablet: 'fa-tablet-screen-button', router: 'fa-wifi', watch: 'fa-clock' }[type] || 'fa-mobile-screen';
+}
+
+function slotDots(count, max) {
+  return Array.from({ length: max }, (_, i) => `<span class="inline-block w-2.5 h-2.5 rounded-full ${i < count ? 'bg-indigo-400' : 'bg-slate-600'}"></span>`).join('');
+}
+
 function deviceMax(device) {
   return device && device.maxSims ? device.maxSims : defaultMaxSims(device && device.type);
 }
@@ -82,7 +98,11 @@ function networkOf(operator) {
 }
 
 function deviceOptions(selected) {
-  const options = `<option value="">Nessun dispositivo</option>` + devices.map((device) => `<option value="${device.id}" ${device.id === selected ? 'selected' : ''}>${escapeHtml(device.name)} · ${deviceTypeLabel(device.type)}</option>`).join('');
+  const options = `<option value="">Nessun dispositivo</option>` + devices.map((device) => {
+    const free = deviceMax(device) - simsOn(device.id);
+    const note = free > 0 ? free + ' liberi' : 'pieno';
+    return `<option value="${device.id}" ${device.id === selected ? 'selected' : ''}>${escapeHtml(device.name)} · ${deviceTypeLabel(device.type)} · ${note}</option>`;
+  }).join('');
   return `<div>
     <label class="text-sm text-slate-300">Dispositivo</label>
     <div class="flex gap-2 mt-1">
@@ -101,23 +121,33 @@ function manageDevices() {
   const rows = devices.map((device) => {
     const count = simsOn(device.id);
     const max = deviceMax(device);
-    const full = count >= max;
-    return `<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-700">
-      <div><p class="font-medium">${escapeHtml(device.name)}</p><p class="text-xs ${full ? 'text-amber-400' : 'text-slate-400'}">${deviceTypeLabel(device.type)} · ${count}/${max} SIM</p></div>
+    const types = DEVICE_TYPES.map((item) => `<option value="${item.value}" ${item.value === device.type ? 'selected' : ''}>${item.label}</option>`).join('');
+    return `<div class="py-3 border-b border-slate-700">
       <div class="flex items-center gap-2">
-        <input type="number" min="1" max="4" value="${max}" onchange="setDeviceMax('${device.id}', this.value)" class="w-16 px-2 py-1 bg-slate-700 rounded" title="SIM massime">
+        <i class="fa-solid ${deviceIcon(device.type)} text-slate-400 w-5"></i>
+        <input value="${escapeHtml(device.name)}" onchange="renameDevice('${device.id}', this.value)" class="flex-1 px-2 py-1 bg-slate-700 rounded">
         <button type="button" onclick="deleteDevice('${device.id}')" class="text-red-400 text-sm">Elimina</button>
       </div>
+      <div class="mt-2 flex items-center gap-2">
+        <select onchange="setDeviceType('${device.id}', this.value)" class="flex-1 px-2 py-1 bg-slate-700 rounded text-sm">${types}</select>
+        <label class="text-xs text-slate-400">Slot</label>
+        <input type="number" min="1" max="4" value="${max}" onchange="setDeviceMax('${device.id}', this.value)" class="w-14 px-2 py-1 bg-slate-700 rounded text-sm">
+        <span class="text-xs ${count > max ? 'text-amber-400' : 'text-slate-400'}">${count}/${max}</span>
+      </div>
+      <div class="mt-2 flex gap-1">${slotDots(Math.min(count, max), max)}</div>
     </div>`;
-  }).join('') || '<p class="text-sm text-slate-400">Nessun dispositivo.</p>';
+  }).join('') || '<p class="text-sm text-slate-400 py-4">Nessun dispositivo. Aggiungine uno sotto.</p>';
   const types = DEVICE_TYPES.map((item) => `<option value="${item.value}">${item.label}</option>`).join('');
-  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-white">
+  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-white max-h-[90vh] overflow-y-auto">
     <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold">Dispositivi</h2><button onclick="document.getElementById('deviceModal').remove()" class="text-slate-400">Chiudi</button></div>
     <div class="mb-4">${rows}</div>
-    <form id="deviceForm" class="space-y-2">
+    <form id="deviceForm" class="space-y-2 border-t border-slate-700 pt-4">
+      <p class="text-sm text-slate-300">Nuovo dispositivo</p>
       <input name="name" required placeholder="Nome, es. iPhone Alex" class="w-full px-3 py-2 bg-slate-700 rounded-lg">
-      <select name="type" onchange="document.getElementById('maxSimsInput').value = defaultMaxSims(this.value)" class="w-full px-3 py-2 bg-slate-700 rounded-lg">${types}</select>
-      <input id="maxSimsInput" name="maxSims" type="number" min="1" max="4" value="2" class="w-full px-3 py-2 bg-slate-700 rounded-lg" placeholder="SIM massime">
+      <div class="grid grid-cols-2 gap-2">
+        <select name="type" onchange="document.getElementById('maxSimsInput').value = defaultMaxSims(this.value)" class="px-3 py-2 bg-slate-700 rounded-lg">${types}</select>
+        <input id="maxSimsInput" name="maxSims" type="number" min="1" max="4" value="2" class="px-3 py-2 bg-slate-700 rounded-lg" title="Slot SIM">
+      </div>
       <button class="w-full py-2 bg-indigo-600 rounded-lg">Aggiungi</button>
     </form>
   </div>`;
@@ -132,6 +162,28 @@ function manageDevices() {
     manageDevices();
     renderCards();
   };
+}
+
+function renameDevice(id, value) {
+  const device = findDevice(id);
+  const name = (value || '').trim();
+  if (!device || !name) return;
+  device.name = name;
+  sims.forEach((sim) => { if (sim.deviceId === id) sim.device = name; });
+  saveData();
+  refreshDeviceSelects();
+  renderCards();
+}
+
+function setDeviceType(id, type) {
+  const device = findDevice(id);
+  if (!device) return;
+  device.type = type;
+  if (!device.maxSims) device.maxSims = defaultMaxSims(type);
+  saveData();
+  refreshDeviceSelects();
+  manageDevices();
+  renderCards();
 }
 
 function setDeviceMax(id, value) {
@@ -169,7 +221,7 @@ function migrateDevices() {
     if (sim.device && !sim.deviceId) {
       let found = devices.find((device) => device.name.toLowerCase() === sim.device.toLowerCase());
       if (!found) {
-        found = { id: 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: sim.device, type: 'phone' };
+        found = { id: 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: sim.device, type: guessType(sim.device) };
         devices.push(found);
       }
       sim.deviceId = found.id;
@@ -177,6 +229,7 @@ function migrateDevices() {
     }
     const device = findDevice(sim.deviceId);
     if (device && sim.device !== device.name) { sim.device = device.name; changed = true; }
+    if (device && device.type === 'phone' && guessType(device.name) !== 'phone') { device.type = guessType(device.name); changed = true; }
     if (device && !device.maxSims) { device.maxSims = defaultMaxSims(device.type); changed = true; }
   });
   return changed;
@@ -844,9 +897,10 @@ function renderCards() {
       const note = items.length < 2 ? '' : nets.length === 1
         ? `<p class="text-xs text-amber-400 mt-2">Stessa rete: ${escapeHtml(nets[0])}. Non aumenta la copertura.</p>`
         : `<p class="text-xs text-emerald-400 mt-2">Copertura ok: ${escapeHtml(nets.join(' + '))}</p>`;
-      const capacity = device ? items.length + '/' + deviceMax(device) : items.length;
-      const over = device && items.length > deviceMax(device);
-      return `<section class="col-span-full"><h2 class="text-sm ${over ? 'text-amber-400' : 'text-slate-400'} mb-2">${escapeHtml(title)}${type ? ' · ' + type : ''} · ${capacity} SIM</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div>${note}</section>`;
+      const max = device ? deviceMax(device) : items.length;
+      const over = device && items.length > max;
+      const head = `<div class="flex items-center justify-between gap-2 mb-2"><h2 class="text-sm ${over ? 'text-amber-400' : 'text-slate-300'} flex items-center gap-2"><i class="fa-solid ${device ? deviceIcon(device.type) : 'fa-sim-card'}"></i>${escapeHtml(title)}${type ? ' · ' + type : ''}</h2><div class="flex items-center gap-2 text-xs text-slate-400">${slotDots(Math.min(items.length, max), max)}<span>${items.length}/${max}</span></div></div>`;
+      return `<section class="col-span-full">${head}<div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div>${note}</section>`;
     }).join('');
     paintCodes(container);
     return;

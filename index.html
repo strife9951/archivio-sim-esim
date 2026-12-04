@@ -18,19 +18,6 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
-  <script>
-    (function () {
-      if (window.self !== window.top) return;
-      var params = new URLSearchParams(location.search);
-      if (params.get("qui") === "1") return;
-      fetch("/api/session", { credentials: "same-origin" }).then(function (res) {
-        if (res.ok) return;
-        location.replace("https://dashboard.pkmn.space/?app=" + encodeURIComponent(location.origin + "/"));
-      }).catch(function () {
-        location.replace("https://dashboard.pkmn.space/?app=" + encodeURIComponent(location.origin + "/"));
-      });
-    })();
-  </script>
 <body class="min-h-screen">
   <div class="max-w-7xl mx-auto px-4 py-6 pb-24">
     <!-- Gradient Header -->

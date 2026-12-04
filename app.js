@@ -7,6 +7,19 @@ let currentCameraIndex = 0;
 let searchTerm = '';
 let filterType = 'all';
 
+function handleSearch(value) {
+  searchTerm = value;
+  renderCards();
+}
+
+function setFilter(type) {
+  filterType = type;
+  document.querySelectorAll('#filterChips .chip').forEach(el => {
+    el.classList.toggle('chip-active', el.dataset.filter === type);
+  });
+  renderCards();
+}
+
 function isValidICCID(iccid) {
   const cleaned = (iccid || '').replace(/[^0-9]/g, '');
   if (cleaned.length !== 19 && cleaned.length !== 20) return false;
@@ -143,16 +156,13 @@ function addAttachment(i) {
 }
 
 async function loadData() {
-  // Try API first (automatic Neon)
   const apiResult = await apiCall('load');
   if (apiResult && apiResult.data) {
     sims = apiResult.data;
     renderCards();
     checkExpiryNotifications();
-    console.log('Loaded from Neon via API');
     return;
   }
-  // Fallback to localStorage
   const local = localStorage.getItem(STORAGE_KEY);
   if (local) sims = JSON.parse(local);
   renderCards();
@@ -161,9 +171,7 @@ async function loadData() {
 
 async function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sims));
-  if (useApi) {
-    await apiCall('save', sims);
-  }
+  if (useApi) await apiCall('save', sims);
 }
 
 function getFilteredSims() {
@@ -179,7 +187,7 @@ function renderCards() {
   if (!container) return;
   const filtered = getFilteredSims();
   if (!filtered.length) {
-    container.innerHTML = '<p class="text-gray-500">Nessuna SIM trovata.</p>';
+    container.innerHTML = '<p class="text-slate-400 text-center py-8">Nessuna SIM trovata.</p>';
     return;
   }
   container.innerHTML = filtered.map((s) => {
@@ -187,29 +195,34 @@ function renderCards() {
     const iccidValid = s.iccid ? isValidICCID(s.iccid) : true;
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     const useWarn = s.maxUses && s.usedCount >= s.maxUses;
+    const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
     return `
-      <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-4 mb-4 card">
+      <div class="card p-4">
         <div class="flex justify-between items-start">
           <div>
-            <span class="font-bold">${s.operator || 'Sconosciuto'}</span>
-            <span class="ml-2 text-xs px-2 py-1 rounded ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type || 'physical'}</span>
-            ${s.tags ? `<span class="ml-2 text-xs bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">${s.tags}</span>` : ''}
+            <span class="font-bold text-lg">${s.operator || 'Sconosciuto'}</span>
+            <span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type || 'physical'}</span>
           </div>
-          <div class="flex gap-1">
-            <button onclick="editSim(${i})" class="text-blue-500 text-sm">Modifica</button>
-            <button onclick="deleteSim(${i})" class="text-red-500 text-sm">Elimina</button>
+          <div class="flex gap-2 text-sm">
+            <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
+            <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
           </div>
         </div>
-        <p class="text-sm mt-1">Numero: ${s.number || '-'} | ICCID: ${s.iccid || '-'} ${!iccidValid ? '<span class="text-red-500">(non valido)</span>' : ''}</p>
-        ${s.activationCode ? `<p class="text-xs text-gray-500 break-all">LPA: ${s.activationCode.substring(0, 50)}...</p>` : ''}
-        <p class="text-xs ${useWarn ? 'text-red-500 font-bold' : 'text-gray-500'}">Utilizzi: ${s.usedCount || 0}${s.maxUses ? ' / ' + s.maxUses : ''} ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="ml-2 text-xs bg-green-600 text-white px-2 py-0.5 rounded">+1</button>` : ''}</p>
-        ${s.expiry ? `<p class="text-xs ${expiryWarn ? 'text-orange-500' : 'text-gray-500'}">Scadenza: ${s.expiry}</p>` : ''}
-        ${s.attachment ? `<p class="text-xs text-blue-500">Allegato: ${s.attachment.name}</p>` : ''}
-        <div class="mt-2 flex flex-wrap gap-2">
+        <p class="text-sm text-slate-300 mt-2">${s.number || '-'} · ICCID: ${s.iccid || '-'}</p>
+        ${s.tags ? `<div class="mt-2"><span class="chip">${s.tags}</span></div>` : ''}
+        <div class="mt-3">
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span>Utilizzi</span>
+            <span>${s.usedCount || 0}${s.maxUses ? ' / ' + s.maxUses : ''}</span>
+          </div>
+          ${s.maxUses ? `<div class="progress-bar"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
+          ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="mt-2 text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1 utilizzo</button>` : ''}
+        </div>
+        ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
+        <div class="mt-3 flex flex-wrap gap-2">
           <button onclick="showQR(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">QR</button>
-          <button onclick="exportOne(${i})" class="text-xs bg-teal-600 text-white px-2 py-1 rounded">JSON</button>
+          <button onclick="exportOne(${i})" class="text-xs bg-slate-600 text-white px-2 py-1 rounded">JSON</button>
           <button onclick="addAttachment(${i})" class="text-xs bg-purple-600 text-white px-2 py-1 rounded">Allegato</button>
-          <button onclick="showHistory(${i})" class="text-xs bg-gray-600 text-white px-2 py-1 rounded">Storico</button>
         </div>
       </div>
     `;
@@ -270,7 +283,7 @@ function showQR(i) {
   if (typeof QRCode !== 'undefined') {
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
-    modal.innerHTML = `<div class="bg-white dark:bg-gray-800 p-6 rounded-2xl text-center"><h3 class="font-bold mb-4">QR Code</h3><div id="qrcode"></div><p class="text-xs mt-2 break-all">${text}</p><button onclick="this.closest('.fixed').remove()" class="mt-4 px-4 py-2 bg-gray-600 text-white rounded">Chiudi</button></div>`;
+    modal.innerHTML = `<div class="bg-slate-800 p-6 rounded-2xl text-center text-white"><h3 class="font-bold mb-4">QR Code</h3><div id="qrcode"></div><p class="text-xs mt-2 break-all">${text}</p><button onclick="this.closest('.fixed').remove()" class="mt-4 px-4 py-2 bg-slate-600 rounded">Chiudi</button></div>`;
     document.body.appendChild(modal);
     new QRCode(document.getElementById('qrcode'), { text, width: 200, height: 200 });
   } else alert('QR: ' + text);
@@ -328,7 +341,7 @@ async function openQRScanner() {
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
-  modal.innerHTML = `<div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md text-center"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-gray-600 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button id="openScanBtn" onclick="openScanWindow()" class="px-3 py-2 bg-amber-600 text-white rounded-lg text-sm hidden">Apri a schermo intero</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
+  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button id="openScanBtn" onclick="openScanWindow()" class="px-3 py-2 bg-amber-600 text-white rounded-lg text-sm hidden">Apri a schermo intero</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
   document.body.appendChild(modal);
   if (typeof Html5Qrcode === 'undefined') { document.getElementById('scan-result').textContent = 'Libreria scanner non caricata'; return; }
   let stream = null;
@@ -392,27 +405,4 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === 'esim_scan_result') takeScanResult(event.newValue);
   });
   if (new URLSearchParams(location.search).get('scan') === '1') openQRScanner();
-
-  const header = document.querySelector('header .flex.flex-wrap');
-  if (header) {
-    const search = document.createElement('input');
-    search.placeholder = 'Cerca...';
-    search.className = 'px-3 py-2 border rounded-lg dark:bg-gray-700';
-    search.oninput = (e) => { searchTerm = e.target.value; renderCards(); };
-    header.prepend(search);
-
-    const filter = document.createElement('select');
-    filter.className = 'px-3 py-2 border rounded-lg dark:bg-gray-700';
-    filter.innerHTML = '<option value="all">Tutte</option><option value="esim">eSIM</option><option value="physical">Fisiche</option>';
-    filter.onchange = (e) => { filterType = e.target.value; renderCards(); };
-    header.prepend(filter);
-
-    ['Export CSV', 'Export PDF', 'Backup', 'Statistiche'].forEach((label, idx) => {
-      const btn = document.createElement('button');
-      btn.textContent = label;
-      btn.className = 'px-3 py-2 bg-teal-600 text-white rounded-lg text-sm';
-      btn.onclick = [exportAllCSV, exportPDF, backupAll, showCharts][idx];
-      header.appendChild(btn);
-    });
-  }
 });

@@ -381,28 +381,31 @@ function renderCards() {
     const i = sims.indexOf(s);
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
-    return `<div class="card p-3">
-      <div class="flex justify-between items-start gap-2">
-        <div class="min-w-0"><span class="font-bold">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${escapeHtml(s.device)}</span>` : ''}<span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
-        <div class="flex gap-2 text-xs shrink-0">
-          <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
-          <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
+    const code = s.activationCode || s.iccid || '';
+  return `<div class="card p-3">
+      <div class="flex gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex justify-between items-start gap-2">
+            <div class="min-w-0"><span class="font-bold">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${escapeHtml(s.device)}</span>` : ''}<span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
+            <div class="flex gap-2 text-xs shrink-0">
+              <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
+              <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg">${escapeHtml(s.pin || '—')}</p></div>
+            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg">${escapeHtml(s.puk || '—')}</p></div>
+          </div>
         </div>
-      </div>
-      <p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number, s.iccid].filter(Boolean).join(' · '))}</p>
-      <div class="mt-2 grid grid-cols-2 gap-2">
-        <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg">${escapeHtml(s.pin || '—')}</p></div>
-        <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg">${escapeHtml(s.puk || '—')}</p></div>
+        ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-lg p-1 self-center" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="88"></div></button>` : ''}
       </div>
       <div class="mt-2 flex items-center justify-between text-xs text-slate-400">
         <span>Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ''}</span>
         ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : ''}
-      </div>
-      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
-      <div class="mt-2 flex gap-2">
-        <button onclick="showCodes(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">Codici</button>
         ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>` : ''}
       </div>
+      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
     </div>`;
   }).join('');
   paintCodes(container);

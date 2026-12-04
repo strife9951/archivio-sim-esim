@@ -3,6 +3,8 @@ const NEON_KEY = 'neon_connection_string';
 let sims = [];
 let neonSql = null;
 let html5QrCode = null;
+let availableCameras = [];
+let currentCameraIndex = 0;
 
 // Luhn validation for ICCID
 function isValidICCID(iccid) {
@@ -19,7 +21,6 @@ function isValidICCID(iccid) {
   return sum % 10 === 0;
 }
 
-// Parse common eSIM LPA QR format: LPA:1$smdp.address$activationCode
 function parseEsimQR(text) {
   const result = {
     operator: '',
@@ -42,7 +43,6 @@ function parseEsimQR(text) {
       result.smdpAddress = parts[1] || '';
       result.matchingId = parts[2] || '';
       result.activationCode = text;
-      // Try to guess operator from SM-DP+ domain
       if (result.smdpAddress.includes('vodafone')) result.operator = 'Vodafone';
       else if (result.smdpAddress.includes('tim')) result.operator = 'TIM';
       else if (result.smdpAddress.includes('wind')) result.operator = 'WindTre';
@@ -68,7 +68,7 @@ function openPrefilledModal(data) {
   const tags = prompt('Tag:', data.tags || 'qr');
   const expiry = prompt('Scadenza (YYYY-MM-DD):', data.expiry || '');
 
-  if (op === null) return; // cancelled
+  if (op === null) return;
 
   if (iccid && !isValidICCID(iccid)) {
     if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return;
@@ -228,7 +228,7 @@ function openCloudSettings() {
   }
 }
 
-function openQRScanner() {
+async function openQRScanner() {
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
@@ -236,8 +236,11 @@ function openQRScanner() {
     <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md text-center">
       <h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3>
       <div id="qr-reader" class="w-full mb-4"></div>
-      <p id="scan-result" class="text-sm text-gray-600 mb-4">Inquadra il QR code...</p>
-      <button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button>
+      <p id="scan-result" class="text-sm text-gray-600 mb-2">Inquadra il QR code...</p>
+      <div class="flex gap-2 justify-center mb-4">
+        <button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button>
+        <button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button>
+      </div>
     </div>
   `;
   document.body.appendChild(modal);
@@ -247,23 +250,52 @@ function openQRScanner() {
     return;
   }
 
+  try {
+    availableCameras = await Html5Qrcode.getCameras();
+    if (availableCameras.length > 1) {
+      document.getElementById('switchCamBtn').classList.remove('hidden');
+    }
+    // Prefer environment (rear) camera
+    currentCameraIndex = availableCameras.findIndex(c => c.label.toLowerCase().includes('back') || c.label.toLowerCase().includes('rear') || c.label.toLowerCase().includes('environment'));
+    if (currentCameraIndex === -1) currentCameraIndex = 0;
+  } catch (e) {
+    availableCameras = [];
+    currentCameraIndex = 0;
+  }
+
+  startScannerWithCurrentCamera();
+}
+
+function startScannerWithCurrentCamera() {
+  if (html5QrCode) {
+    html5QrCode.stop().catch(() => {});
+  }
   html5QrCode = new Html5Qrcode('qr-reader');
   const config = { fps: 10, qrbox: { width: 250, height: 250 } };
 
+  const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
+
   html5QrCode.start(
-    { facingMode: 'environment' },
+    cameraId,
     config,
     (decodedText) => {
       document.getElementById('scan-result').textContent = 'Trovato!';
       const parsed = parseEsimQR(decodedText);
       stopScanner();
-      // Auto-open prefilled form
       setTimeout(() => openPrefilledModal(parsed), 300);
     },
     () => {}
   ).catch(err => {
     document.getElementById('scan-result').textContent = 'Errore fotocamera: ' + err;
   });
+}
+
+function switchCamera() {
+  if (availableCameras.length < 2) return;
+  currentCameraIndex = (currentCameraIndex + 1) % availableCameras.length;
+  const label = availableCameras[currentCameraIndex].label || `Camera ${currentCameraIndex + 1}`;
+  document.getElementById('scan-result').textContent = 'Fotocamera: ' + label;
+  startScannerWithCurrentCamera();
 }
 
 function stopScanner() {

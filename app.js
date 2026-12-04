@@ -85,6 +85,31 @@ function isValidICCID(iccid) {
   return luhnStatus(iccid).ok && iccidDigits(iccid).length > 0;
 }
 
+function formatPhone(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  let digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('00')) digits = '+' + digits.slice(2);
+  if (digits.startsWith('+')) {
+    if (!digits.startsWith('+39')) return raw;
+    digits = digits.slice(3);
+  } else if (digits.startsWith('39') && digits.length >= 11) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  if (!/^3\d{8,9}$/.test(digits)) return raw;
+  const grouped = digits.length === 10
+    ? digits.slice(0, 3) + ' ' + digits.slice(3, 6) + ' ' + digits.slice(6)
+    : digits.slice(0, 3) + ' ' + digits.slice(3, 6) + ' ' + digits.slice(6);
+  return '+39 ' + grouped;
+}
+
+function formatNumberField(input) {
+  input.value = formatPhone(input.value);
+  liveValidate(input, 'number');
+}
+
 function escapeHtml(value) {
   return String(value || '')
     .replace(/&/g, '\u0026amp;')
@@ -239,7 +264,7 @@ function openFormModal(data = {}, editIndex = null) {
       </div>
       ${operatorFields(d.operator)}
       <div class="grid grid-cols-2 gap-3">
-        <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${escapeHtml(d.number || '')}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'number')"><p id="numberFeedback" class="text-xs mt-1"></p></div>
+        <div><label class="text-sm text-slate-300">Numero</label><input name="number" value="${escapeHtml(formatPhone(d.number || ''))}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="liveValidate(this,'number')" onblur="formatNumberField(this)"><p id="numberFeedback" class="text-xs mt-1"></p></div>
         <div><label class="text-sm text-slate-300">Tipo</label><select name="type" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg"><option value="physical" ${d.type !== 'esim' ? 'selected' : ''}>Fisica</option><option value="esim" ${d.type === 'esim' ? 'selected' : ''}>eSIM</option></select></div>
       </div>
       <div>
@@ -273,7 +298,7 @@ function openFormModal(data = {}, editIndex = null) {
   modal.querySelector('#simForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: chosenOperator(fd), number: fd.get('number') || '', iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const sim = { name: fd.get('name') || '', device: fd.get('device') || '', operator: chosenOperator(fd), number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
     if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
@@ -393,6 +418,7 @@ function csvToSims(text) {
     sim.type = type.includes('esim') ? 'esim' : 'physical';
     sim.maxUses = sim.maxUses ? parseInt(sim.maxUses, 10) : null;
     sim.usedCount = sim.usedCount ? parseInt(sim.usedCount, 10) : 0;
+    sim.number = formatPhone(sim.number);
     if (!sim.name) sim.name = sim.operator || (sim.iccid ? 'SIM ' + sim.iccid.slice(-4) : 'Importata');
     return sim;
   });
@@ -504,11 +530,20 @@ function addAttachment(i) {
 
 async function loadData() {
   const apiResult = await apiCall('load');
-  if (apiResult && apiResult.data) { sims = apiResult.data; renderCards(); checkExpiryNotifications(); return; }
+  if (apiResult && apiResult.data) { sims = apiResult.data; normalizeNumbers(); renderCards(); checkExpiryNotifications(); return; }
   const local = localStorage.getItem(STORAGE_KEY);
-  if (local) sims = JSON.parse(local);
+  if (local) { sims = JSON.parse(local); normalizeNumbers(); }
   renderCards();
   checkExpiryNotifications();
+}
+
+function normalizeNumbers() {
+  let changed = false;
+  sims.forEach((sim) => {
+    const formatted = formatPhone(sim.number);
+    if (formatted && formatted !== sim.number) { sim.number = formatted; changed = true; }
+  });
+  if (changed) saveData();
 }
 
 async function saveData() {

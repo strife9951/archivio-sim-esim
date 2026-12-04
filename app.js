@@ -381,34 +381,27 @@ function renderCards() {
     const i = sims.indexOf(s);
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
-    return `<div class="card p-4">
-      <div class="flex justify-between items-start">
-        <div><span class="font-bold text-lg">${s.name || s.operator || 'Sconosciuto'}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${s.device}</span>` : ''}<span class="ml-2 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
-        <div class="flex gap-2 text-sm">
+    return `<div class="card p-3">
+      <div class="flex justify-between items-start gap-2">
+        <div class="min-w-0"><span class="font-bold">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>${s.device ? `<span class="ml-2 text-xs text-slate-400">${escapeHtml(s.device)}</span>` : ''}<span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span></div>
+        <div class="flex gap-2 text-xs shrink-0">
           <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
-          <button onclick="duplicateSim(${i})" class="text-amber-400">Duplica</button>
           <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
         </div>
       </div>
-      <p class="text-sm text-slate-300 mt-2">${escapeHtml(s.operator && s.operator !== 'Altro' ? s.operator : '')}${s.number ? ' · ' + escapeHtml(s.number) : ''}${s.iccid ? ' · ICCID: ' + escapeHtml(s.iccid) : ''}</p>
-      ${s.smdpAddress ? `<p class="text-xs text-slate-400 mt-1">SM-DP+: ${escapeHtml(s.smdpAddress)}</p>` : ''}
-      ${s.matchingId ? `<p class="text-xs text-slate-400 break-all">Matching ID: ${escapeHtml(s.matchingId)}</p>` : ''}
-      ${s.pin ? `<p class="text-xs text-slate-400">PIN: ${s.pin} ${s.puk ? '· PUK: ' + s.puk : ''}</p>` : ''}
-      ${s.tags ? `<div class="mt-2"><span class="chip">${s.tags}</span></div>` : ''}
-      <div class="mt-3">
-        <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Utilizzi</span><span>${s.usedCount || 0}${s.maxUses ? ' / ' + s.maxUses : ''}</span></div>
-        ${s.maxUses ? `<div class="progress-bar"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
-        ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="mt-2 text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1 utilizzo</button>` : ''}
+      <p class="text-xs text-slate-400 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number, s.iccid].filter(Boolean).join(' · '))}</p>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg">${escapeHtml(s.pin || '—')}</p></div>
+        <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg">${escapeHtml(s.puk || '—')}</p></div>
       </div>
-      ${s.expiry ? `<p class="text-xs mt-2 ${expiryWarn ? 'text-orange-400' : 'text-slate-400'}">Scadenza: ${s.expiry}</p>` : ''}
-      <div class="mt-3 flex flex-col gap-3 bg-white rounded-xl p-3 ${s.activationCode || s.iccid ? '' : 'hidden'}">
-        ${s.activationCode ? `<div class="text-center"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="180" class="inline-block"></div><p class="text-[10px] text-slate-600 mt-1">QR eSIM</p></div>` : ''}
-        ${s.iccid ? `<div class="text-center border-t border-slate-200 pt-3"><div data-qr="${encodeURIComponent(s.iccid)}" data-size="140" class="inline-block"></div><p class="text-[10px] text-slate-600 mt-1">QR ICCID</p><div class="overflow-x-auto mt-2"><svg data-barcode="${escapeHtml(s.iccid)}"></svg></div><p class="text-[10px] text-slate-600">Barcode ICCID</p></div>` : ''}
+      <div class="mt-2 flex items-center justify-between text-xs text-slate-400">
+        <span>Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ''}</span>
+        ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : ''}
       </div>
-      <div class="mt-3 flex flex-wrap gap-2">
+      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : ''}
+      <div class="mt-2 flex gap-2">
         <button onclick="showCodes(${i})" class="text-xs bg-indigo-600 text-white px-2 py-1 rounded">Codici</button>
-        <button onclick="exportOne(${i})" class="text-xs bg-slate-600 text-white px-2 py-1 rounded">JSON</button>
-        <button onclick="addAttachment(${i})" class="text-xs bg-purple-600 text-white px-2 py-1 rounded">Allegato</button>
+        ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -476,7 +469,7 @@ function showCodes(i) {
   modal.innerHTML = `<div class="bg-white text-slate-900 rounded-2xl p-6 w-full max-w-lg text-center max-h-[90vh] overflow-y-auto">
     <h3 class="font-bold text-lg mb-1">${escapeHtml(s.name || s.operator || 'Codici')}</h3>
     <p class="text-xs text-slate-500 mb-4">Inquadra questi codici da un altro telefono</p>
-    ${s.activationCode ? `<div class="mb-4"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="280" class="inline-block"></div><p class="text-xs mt-1">QR eSIM</p><p class="text-[10px] break-all text-slate-500">${escapeHtml(s.activationCode)}</p></div>` : ''}
+    ${s.activationCode ? `<div class="mb-4"><div data-qr="${encodeURIComponent(s.activationCode)}" data-size="280" class="inline-block"></div><p class="text-xs mt-1">QR eSIM</p></div>` : ''}
     ${s.iccid ? `<div class="mb-4 border-t pt-4"><div data-qr="${encodeURIComponent(s.iccid)}" data-size="220" class="inline-block"></div><p class="text-xs mt-1">QR ICCID</p><div class="overflow-x-auto mt-2"><svg data-barcode="${escapeHtml(s.iccid)}"></svg></div><p class="text-xs mt-1">Barcode ICCID</p></div>` : ''}
     ${!s.activationCode && !s.iccid ? '<p class="text-sm text-slate-500">Nessun codice salvato.</p>' : ''}
     <button onclick="this.closest('.fixed').remove()" class="mt-2 px-4 py-2 bg-slate-800 text-white rounded-lg">Chiudi</button>

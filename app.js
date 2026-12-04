@@ -97,6 +97,44 @@ function networkOf(operator) {
   return NETWORKS[operator] || operator || '';
 }
 
+
+const ROLES = [
+  { value: 'primary', label: 'Principale' },
+  { value: 'secondary', label: 'Secondaria' },
+  { value: 'data', label: 'Solo dati' },
+  { value: 'backup', label: 'Riserva' }
+];
+
+function roleLabel(role) {
+  return (ROLES.find((item) => item.value === role) || ROLES[0]).label;
+}
+
+function slotFields(sim) {
+  const device = findDevice(sim.deviceId);
+  const max = device ? deviceMax(device) : 2;
+  const slots = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${Number(sim.slot) === i + 1 ? 'selected' : ''}>Slot ${i + 1}</option>`).join('');
+  const roles = ROLES.map((item) => `<option value="${item.value}" ${sim.role === item.value ? 'selected' : ''}>${item.label}</option>`).join('');
+  return `<div id="slotFields" class="${device ? 'grid grid-cols-2 gap-3' : 'hidden'}">
+    <div><label class="text-sm text-slate-300">Slot</label><select name="slot" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${slots}</select></div>
+    <div><label class="text-sm text-slate-300">Priorità</label><select name="role" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${roles}</select></div>
+  </div>`;
+}
+
+function refreshSlotFields() {
+  const form = document.getElementById('simForm');
+  if (!form) return;
+  const device = findDevice(form.querySelector('[name="deviceId"]').value);
+  const box = document.getElementById('slotFields');
+  if (!box) return;
+  box.classList.toggle('hidden', !device);
+  box.classList.toggle('grid', !!device);
+  if (!device) return;
+  const slot = form.querySelector('[name="slot"]');
+  const current = slot.value;
+  slot.innerHTML = Array.from({ length: deviceMax(device) }, (_, i) => `<option value="${i + 1}">Slot ${i + 1}</option>`).join('');
+  if ([...slot.options].some((option) => option.value === current)) slot.value = current;
+}
+
 function deviceOptions(selected) {
   const options = `<option value="">Nessun dispositivo</option>` + devices.map((device) => {
     const free = deviceMax(device) - simsOn(device.id);
@@ -106,7 +144,7 @@ function deviceOptions(selected) {
   return `<div>
     <label class="text-sm text-slate-300">Dispositivo</label>
     <div class="flex gap-2 mt-1">
-      <select name="deviceId" class="flex-1 px-3 py-2 bg-slate-700 rounded-lg">${options}</select>
+      <select name="deviceId" onchange="refreshSlotFields()" class="flex-1 px-3 py-2 bg-slate-700 rounded-lg">${options}</select>
       <button type="button" onclick="manageDevices()" class="px-3 py-2 bg-slate-700 rounded-lg" title="Gestisci"><i class="fa-solid fa-pen"></i></button>
     </div>
   </div>`;
@@ -509,6 +547,7 @@ function openFormModal(data = {}, editIndex = null) {
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Nome / Etichetta</label><input name="name" value="${d.name || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. SIM lavoro, eSIM viaggio"></div>
         ${deviceOptions(d.deviceId || '')}
+        ${slotFields(d)}
       </div>
       ${operatorFields(d.operator)}
       <div class="grid grid-cols-2 gap-3">
@@ -549,11 +588,16 @@ function openFormModal(data = {}, editIndex = null) {
     const operator = chosenOperator(fd);
     const deviceId = fd.get('deviceId') || '';
     const device = (findDevice(deviceId) || {}).name || '';
-    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, deviceId, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const slot = deviceId ? parseInt(fd.get('slot'), 10) || 1 : null;
+    const role = deviceId ? (fd.get('role') || 'primary') : '';
+    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, deviceId, slot, role, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     if (sim.deviceId && sim.status !== 'archived') {
       const device = findDevice(sim.deviceId);
       const count = simsOn(sim.deviceId, isEdit ? editIndex : -1);
       if (device && count >= deviceMax(device) && !confirm(device.name + ' ha già ' + deviceMax(device) + ' SIM. Assegnarla comunque?')) return;
+      const mates = sims.filter((item, index) => item.deviceId === sim.deviceId && index !== (isEdit ? editIndex : -1) && item.status !== 'archived');
+      if (mates.some((item) => item.slot === sim.slot) && !confirm('Lo slot ' + sim.slot + ' è già occupato. Salvare comunque?')) return;
+      if (sim.role === 'primary' && mates.some((item) => item.role === 'primary') && !confirm('C\'è già una SIM principale. Salvare comunque?')) return;
     }
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
@@ -889,6 +933,7 @@ function renderCards() {
   if (filterType === 'device') {
     const groups = {};
     filtered.forEach((s) => { const key = s.deviceId || 'none'; (groups[key] = groups[key] || []).push(s); });
+    Object.values(groups).forEach((items) => items.sort((a, b) => (a.slot || 9) - (b.slot || 9)));
     container.innerHTML = banner + Object.entries(groups).map(([id, items]) => {
       const device = findDevice(id);
       const title = device ? device.name : 'Senza dispositivo';
@@ -928,6 +973,7 @@ function cardHtml(s) {
           </div>
           <div class="mt-1 flex items-center gap-2 min-w-0">
             <span class="text-sm text-slate-400 truncate">${escapeHtml(deviceLabel(s))}</span>
+            ${s.role ? `<span class="shrink-0 text-xs px-2 py-0.5 rounded-full bg-slate-700">${s.slot ? 'Slot ' + s.slot + ' · ' : ''}${roleLabel(s.role)}</span>` : ''}
             <span class="shrink-0 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
           <p class="text-sm text-slate-300 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>

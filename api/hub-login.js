@@ -15,9 +15,8 @@ function bytesToBase64Url(bytes) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-async function hmac(secret, data) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-  return key;
+async function hmac(secret) {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
 function requestHost(req) {
@@ -26,21 +25,28 @@ function requestHost(req) {
   return String(raw || req.headers.host || "").split(",")[0].trim().toLowerCase();
 }
 
-async function readTicket(token, host, secret) {
+function originFor(host) {
+  return `https://${host || "esim.pkmn.space"}`;
+}
+
+async function readTicket(token, host, secrets) {
   const [body, signature] = String(token || "").split(".");
   if (!body || !signature) return null;
-  const key = await hmac(secret);
-  const ok = await crypto.subtle.verify("HMAC", key, base64UrlToBytes(signature), new TextEncoder().encode(body));
-  if (!ok) return null;
-  try {
-    const ticket = JSON.parse(new TextDecoder().decode(base64UrlToBytes(body)));
-    if (ticket.host !== host) return null;
-    if (!ticket.email || !String(ticket.email).includes("@")) return null;
-    if (!ticket.exp || ticket.exp < Date.now() / 1000) return null;
-    return ticket;
-  } catch {
-    return null;
+  for (const secret of secrets) {
+    const key = await hmac(secret);
+    const ok = await crypto.subtle.verify("HMAC", key, base64UrlToBytes(signature), new TextEncoder().encode(body));
+    if (!ok) continue;
+    try {
+      const ticket = JSON.parse(new TextDecoder().decode(base64UrlToBytes(body)));
+      if (ticket.host !== host && ticket.host !== "esim.pkmn.space" && ticket.host !== "archivio-sim-esim.vercel.app") return null;
+      if (!ticket.email || !String(ticket.email).includes("@")) return null;
+      if (!ticket.exp || ticket.exp < Date.now() / 1000) return null;
+      return ticket;
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 async function signSession(email, secret) {
@@ -51,29 +57,29 @@ async function signSession(email, secret) {
   return `${body}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
-function hub() {
-  return "https://dashboard.pkmn.space/?app=" + encodeURIComponent("https://archivio-sim-esim.vercel.app/");
+function secretsFromEnv() {
+  return [process.env.ESIM_HUB_SECRET, process.env.HUB_SSO_SECRET].map((value) => value && value.trim()).filter(Boolean);
 }
 
 module.exports = async (req, res) => {
-  const secret = process.env.ESIM_HUB_SECRET || process.env.HUB_SSO_SECRET;
-  if (!secret) {
-    res.writeHead(302, { location: hub(), "cache-control": "no-store" });
-    res.end();
-    return;
-  }
-  const url = new URL(req.url, "https://archivio-sim-esim.vercel.app");
-  const ticket = await readTicket(url.searchParams.get("token"), requestHost(req), secret);
+  const host = requestHost(req);
+  const origin = originFor(host);
+  const home = `${origin}/`;
+  const secrets = secretsFromEnv();
+  const url = new URL(req.url, origin);
+  const ticket = secrets.length ? await readTicket(url.searchParams.get("token"), host, secrets) : null;
+  const next = url.searchParams.get("next");
+  const destination = next && next.startsWith("/") && !next.startsWith("//") ? `${origin}${next}` : home;
   if (!ticket) {
-    res.writeHead(302, { location: hub(), "cache-control": "no-store" });
+    res.writeHead(302, { location: home, "cache-control": "no-store" });
     res.end();
     return;
   }
-  const session = await signSession(ticket.email, secret);
+  const session = await signSession(ticket.email, secrets[0]);
   const cookie = `${COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${WEEK}`;
   res.writeHead(302, {
     "set-cookie": cookie,
-    location: "/",
+    location: destination,
     "cache-control": "no-store",
   });
   res.end();

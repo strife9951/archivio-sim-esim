@@ -394,34 +394,37 @@ function renderCards() {
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
     const usePercent = s.maxUses ? Math.min(100, Math.round((s.usedCount || 0) / s.maxUses * 100)) : 0;
     const code = s.activationCode || s.iccid || '';
-  return `<div class="card p-3">
-      <div class="flex gap-3 items-start">
+  return `<div class="card relative overflow-hidden p-4 pl-5">
+      <div class="absolute left-0 top-5 bottom-5 w-1 rounded-r-full ${s.type === 'esim' ? 'bg-violet-500' : 'bg-blue-500'}"></div>
+      <div class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</span>
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}</h3>
+            <div class="flex gap-2 text-xs shrink-0 pt-1">
+              <button onclick="editSim(${i})" class="text-indigo-300">Modifica</button>
+              <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
+            </div>
+          </div>
+          <div class="mt-1 flex items-center gap-2 min-w-0">
+            <span class="text-sm text-slate-400 truncate">${escapeHtml(s.device || '')}</span>
             <span class="shrink-0 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
-          <p class="text-xs text-slate-400 mt-0.5 truncate">${escapeHtml(s.device || '')}</p>
-          <p class="text-xs text-slate-300 mt-0.5 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
-          <div class="mt-2 grid grid-cols-2 gap-2">
-            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PIN</p><p class="font-mono text-lg leading-none mt-1">${escapeHtml(s.pin || '—')}</p></div>
-            <div class="bg-slate-900/60 rounded-lg px-3 py-2"><p class="text-[10px] text-slate-400">PUK</p><p class="font-mono text-lg leading-none mt-1">${escapeHtml(s.puk || '—')}</p></div>
-          </div>
+          <p class="text-sm text-slate-300 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
         </div>
-        <div class="shrink-0 flex flex-col items-end gap-2">
-          ${code ? `<button onclick="showCodes(${i})" class="bg-white rounded-lg p-1" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="76"></div></button>` : '<div class="w-[84px]"></div>'}
-          <div class="flex gap-2 text-xs">
-            <button onclick="editSim(${i})" class="text-indigo-400">Modifica</button>
-            <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
-          </div>
-        </div>
+        ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-xl p-1.5" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="72"></div></button>` : ''}
       </div>
-      <div class="mt-2 flex items-center justify-between text-xs text-slate-400 min-h-[28px]">
+      <div class="mt-4 grid grid-cols-2">
+        <div class="pr-4"><p class="text-[11px] text-slate-400">PIN</p><p class="font-mono text-2xl font-semibold mt-1">${escapeHtml(s.pin || '—')}</p></div>
+        <div class="pl-4 border-l border-slate-600"><p class="text-[11px] text-slate-400">PUK</p><p class="font-mono text-2xl font-semibold mt-1">${escapeHtml(s.puk || '—')}</p></div>
+      </div>
+      <div class="mt-4 flex items-center justify-between text-sm text-slate-400">
         <button onclick="setMaxUses(${i})" class="text-left">Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ' · illimitato'}</button>
-        ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : '<span></span>'}
-        <button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>
+        <div class="flex items-center gap-2">
+          ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : ''}
+          <button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>
+        </div>
       </div>
-      <div class="progress-bar mt-1"><div class="progress-fill" style="width:${s.maxUses ? usePercent : 100}%;opacity:${s.maxUses ? 1 : 0.35}"></div></div>
+      <div class="progress-bar mt-2 h-2"><div class="progress-fill" style="width:${s.maxUses ? usePercent : 100}%;opacity:${s.maxUses ? 1 : 0.35}"></div></div>
     </div>`;
   }).join('');
   paintCodes(container);

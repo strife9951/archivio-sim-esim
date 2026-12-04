@@ -36,31 +36,16 @@ function isValidICCID(iccid) {
 
 function parseEsimQR(text) {
   const result = {
-    operator: '',
-    number: '',
-    iccid: '',
-    type: 'esim',
-    activationCode: text,
-    smdpAddress: '',
-    matchingId: '',
-    notes: 'Importato automaticamente da QR',
-    tags: 'qr,auto',
-    maxUses: null,
-    usedCount: 0,
-    expiry: '',
-    history: [],
-    attachment: null
+    operator: '', number: '', iccid: '', type: 'esim', activationCode: text,
+    smdpAddress: '', matchingId: '', notes: 'Importato automaticamente da QR',
+    tags: 'qr,auto', maxUses: null, usedCount: 0, expiry: '', history: [], attachment: null
   };
-
   const clean = (text || '').trim();
-
-  // Standard LPA format
   if (clean.startsWith('LPA:')) {
     const parts = clean.split('$');
     result.smdpAddress = parts[1] || '';
     result.matchingId = parts[2] || '';
     result.activationCode = clean;
-
     const domain = result.smdpAddress.toLowerCase();
     if (domain.includes('vodafone')) result.operator = 'Vodafone';
     else if (domain.includes('tim.it') || domain.includes('tim.')) result.operator = 'TIM';
@@ -73,24 +58,17 @@ function parseEsimQR(text) {
     else if (domain.includes('very')) result.operator = 'Very Mobile';
     else if (domain.includes('lycamobile')) result.operator = 'Lycamobile';
     else result.operator = 'eSIM';
-  }
-  // ICCID only
-  else if (isValidICCID(clean)) {
+  } else if (isValidICCID(clean)) {
     result.iccid = clean.replace(/[^0-9]/g, '');
     result.operator = 'SIM (ICCID)';
     result.type = 'physical';
     result.activationCode = '';
     result.notes = 'Importato da ICCID via QR';
-  }
-  // Try to extract ICCID from mixed text
-  else {
+  } else {
     const iccidMatch = clean.match(/\b(89\d{17,18})\b/);
-    if (iccidMatch && isValidICCID(iccidMatch[1])) {
-      result.iccid = iccidMatch[1];
-    }
+    if (iccidMatch && isValidICCID(iccidMatch[1])) result.iccid = iccidMatch[1];
     result.operator = 'eSIM (QR)';
   }
-
   return result;
 }
 
@@ -100,10 +78,8 @@ function showImportConfirmation(parsed) {
     'Tipo: ' + parsed.type,
     parsed.iccid ? 'ICCID: ' + parsed.iccid : '',
     parsed.smdpAddress ? 'SM-DP+: ' + parsed.smdpAddress : '',
-    parsed.matchingId ? 'Matching ID: ' + parsed.matchingId : '',
-    'Codice: ' + (parsed.activationCode || '').substring(0, 80) + (parsed.activationCode.length > 80 ? '...' : '')
+    'Codice: ' + (parsed.activationCode || '').substring(0, 60) + '...'
   ].filter(Boolean).join('\n');
-
   if (confirm('Dati estratti dal QR:\n\n' + summary + '\n\nImportare automaticamente?')) {
     addHistory(parsed, 'Importato da QR');
     sims.push(parsed);
@@ -111,8 +87,7 @@ function showImportConfirmation(parsed) {
     renderCards();
     alert('eSIM importata con successo!');
   } else {
-    // Fallback to manual edit
-    openPrefilledModal(parsed);
+    openFormModal(parsed);
   }
 }
 
@@ -137,63 +112,124 @@ async function apiCall(action, data) {
   }
 }
 
-function openPrefilledModal(data, editIndex = null) {
+function openFormModal(data = {}, editIndex = null) {
   const isEdit = editIndex !== null;
   const existing = isEdit ? sims[editIndex] : {};
-  const op = prompt('Operatore:', data.operator || existing.operator || '');
-  if (op === null) return;
-  const num = prompt('Numero:', data.number || existing.number || '');
-  const iccid = prompt('ICCID:', data.iccid || existing.iccid || '');
-  const activation = prompt('Codice attivazione / LPA:', data.activationCode || existing.activationCode || '');
-  const tags = prompt('Tag:', data.tags || existing.tags || '');
-  const expiry = prompt('Scadenza (YYYY-MM-DD):', data.expiry || existing.expiry || '');
-  const maxUses = prompt('Max utilizzi (vuoto=illimitato):', data.maxUses || existing.maxUses || '');
+  const d = { ...existing, ...data };
 
-  if (iccid && !isValidICCID(iccid)) {
-    if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return;
-  }
+  const modal = document.createElement('div');
+  modal.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4';
+  modal.innerHTML = `
+    <div class="bg-slate-800 rounded-2xl p-6 w-full max-w-lg text-white max-h-[90vh] overflow-y-auto">
+      <h2 class="text-xl font-bold mb-4">${isEdit ? 'Modifica SIM' : 'Nuova SIM / eSIM'}</h2>
+      <form id="simForm" class="space-y-3">
+        <div>
+          <label class="text-sm text-slate-300">Operatore</label>
+          <input name="operator" value="${d.operator || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" required>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm text-slate-300">Numero</label>
+            <input name="number" value="${d.number || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">
+          </div>
+          <div>
+            <label class="text-sm text-slate-300">Tipo</label>
+            <select name="type" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">
+              <option value="physical" ${d.type !== 'esim' ? 'selected' : ''}>Fisica</option>
+              <option value="esim" ${d.type === 'esim' ? 'selected' : ''}>eSIM</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-sm text-slate-300">ICCID</label>
+          <input name="iccid" value="${d.iccid || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" oninput="validateICCIDField(this)">
+          <p id="iccidFeedback" class="text-xs mt-1"></p>
+        </div>
+        <div>
+          <label class="text-sm text-slate-300">Codice attivazione / LPA</label>
+          <textarea name="activationCode" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${d.activationCode || ''}</textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm text-slate-300">Max utilizzi</label>
+            <input name="maxUses" type="number" value="${d.maxUses || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="Illimitato">
+          </div>
+          <div>
+            <label class="text-sm text-slate-300">Scadenza</label>
+            <input name="expiry" type="date" value="${d.expiry || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">
+          </div>
+        </div>
+        <div>
+          <label class="text-sm text-slate-300">Tag</label>
+          <input name="tags" value="${d.tags || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. lavoro, viaggio">
+        </div>
+        <div>
+          <label class="text-sm text-slate-300">Note</label>
+          <textarea name="notes" rows="2" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg">${d.notes || ''}</textarea>
+        </div>
+        <div class="flex justify-end gap-3 pt-4">
+          <button type="button" onclick="this.closest('.fixed').remove()" class="px-4 py-2 text-slate-300">Annulla</button>
+          <button type="submit" class="px-6 py-2 bg-indigo-600 rounded-lg">Salva</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
 
-  const sim = {
-    operator: op,
-    number: num || '',
-    iccid: iccid || '',
-    type: data.type || existing.type || 'physical',
-    activationCode: activation || '',
-    smdpAddress: data.smdpAddress || existing.smdpAddress || '',
-    matchingId: data.matchingId || existing.matchingId || '',
-    maxUses: maxUses ? parseInt(maxUses) : null,
-    usedCount: existing.usedCount || 0,
-    notes: data.notes || existing.notes || '',
-    tags: tags || '',
-    expiry: expiry || '',
-    history: existing.history || [],
-    attachment: existing.attachment || null
+  modal.querySelector('#simForm').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const iccid = fd.get('iccid');
+    if (iccid && !isValidICCID(iccid)) {
+      if (!confirm('ICCID non valido secondo Luhn. Continuare comunque?')) return;
+    }
+    const sim = {
+      operator: fd.get('operator'),
+      number: fd.get('number') || '',
+      iccid: iccid || '',
+      type: fd.get('type'),
+      activationCode: fd.get('activationCode') || '',
+      smdpAddress: d.smdpAddress || '',
+      matchingId: d.matchingId || '',
+      maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null,
+      usedCount: d.usedCount || 0,
+      notes: fd.get('notes') || '',
+      tags: fd.get('tags') || '',
+      expiry: fd.get('expiry') || '',
+      history: d.history || [],
+      attachment: d.attachment || null
+    };
+    if (isEdit) {
+      addHistory(sim, 'Modificato');
+      sims[editIndex] = sim;
+    } else {
+      addHistory(sim, 'Creato');
+      sims.push(sim);
+    }
+    saveData();
+    renderCards();
+    modal.remove();
   };
+}
 
-  if (isEdit) {
-    addHistory(sim, 'Modificato');
-    sims[editIndex] = sim;
-  } else {
-    addHistory(sim, 'Creato');
-    sims.push(sim);
-  }
-  saveData();
-  renderCards();
+function validateICCIDField(input) {
+  const fb = document.getElementById('iccidFeedback');
+  if (!input.value) { fb.textContent = ''; return; }
+  const valid = isValidICCID(input.value);
+  fb.textContent = valid ? '✓ ICCID valido' : 'ICCID non valido';
+  fb.className = 'text-xs mt-1 ' + (valid ? 'text-emerald-400' : 'text-red-400');
 }
 
 function incrementUse(i) {
   const s = sims[i];
-  if (s.maxUses && s.usedCount >= s.maxUses) {
-    alert('Limite utilizzi raggiunto!');
-    return;
-  }
+  if (s.maxUses && s.usedCount >= s.maxUses) { alert('Limite utilizzi raggiunto!'); return; }
   s.usedCount = (s.usedCount || 0) + 1;
   addHistory(s, '+1 utilizzo');
   saveData();
   renderCards();
 }
 
-function editSim(i) { openPrefilledModal(sims[i], i); }
+function editSim(i) { openFormModal(sims[i], i); }
 
 function addAttachment(i) {
   const input = document.createElement('input');
@@ -319,7 +355,7 @@ function backupAll() {
   a.click();
 }
 
-function openModal() { openPrefilledModal({ type: 'physical' }); }
+function openModal() { openFormModal({ type: 'physical' }); }
 
 function deleteSim(i) {
   if (confirm('Eliminare?')) {
@@ -385,28 +421,12 @@ function takeScanResult(raw) {
 }
 
 async function openQRScanner() {
-  const scanning = new URLSearchParams(location.search).get('scan') === '1';
-  if (window.self !== window.top && !scanning) {
-    openScanWindow();
-    return;
-  }
   const modal = document.createElement('div');
   modal.id = 'qrScannerModal';
   modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
-  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button id="openScanBtn" onclick="openScanWindow()" class="px-3 py-2 bg-amber-600 text-white rounded-lg text-sm hidden">Apri a schermo intero</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
+  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-center text-white"><h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3><div id="qr-reader" class="w-full mb-4"></div><p id="scan-result" class="text-sm text-slate-300 mb-2">Inquadra il QR code...</p><div class="flex gap-2 justify-center mb-4"><button id="switchCamBtn" onclick="switchCamera()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm hidden">Cambia fotocamera</button><button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button></div></div>`;
   document.body.appendChild(modal);
   if (typeof Html5Qrcode === 'undefined') { document.getElementById('scan-result').textContent = 'Libreria scanner non caricata'; return; }
-  let stream = null;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-  } catch (err) {
-    const note = document.getElementById('scan-result');
-    if (note) note.textContent = 'Fotocamera non disponibile qui. Apri a schermo intero.';
-    const btn = document.getElementById('openScanBtn');
-    if (btn) btn.classList.remove('hidden');
-    return;
-  }
-  if (stream) stream.getTracks().forEach((track) => track.stop());
   try {
     availableCameras = await Html5Qrcode.getCameras();
     if (availableCameras.length > 1) document.getElementById('switchCamBtn').classList.remove('hidden');
@@ -423,13 +443,6 @@ function startScannerWithCurrentCamera() {
   const cameraId = availableCameras.length ? availableCameras[currentCameraIndex].id : { facingMode: 'environment' };
   html5QrCode.start(cameraId, config, (decodedText) => {
     document.getElementById('scan-result').textContent = 'QR letto!';
-    const scanning = new URLSearchParams(location.search).get('scan') === '1';
-    if (scanning && window.opener) {
-      localStorage.setItem('esim_scan_result', JSON.stringify({ text: decodedText, at: Date.now() }));
-      stopScanner();
-      window.close();
-      return;
-    }
     const parsed = parseEsimQR(decodedText);
     stopScanner();
     setTimeout(() => showImportConfirmation(parsed), 300);
@@ -456,5 +469,4 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('storage', (event) => {
     if (event.key === 'esim_scan_result') takeScanResult(event.newValue);
   });
-  if (new URLSearchParams(location.search).get('scan') === '1') openQRScanner();
 });

@@ -327,6 +327,18 @@ function incrementUse(i) {
   saveData(); renderCards();
 }
 
+function setMaxUses(i) {
+  const current = sims[i].maxUses || '';
+  const value = prompt('Numero massimo di utilizzi. Lascia vuoto per illimitato.', current);
+  if (value === null) return;
+  const parsed = value.trim() ? parseInt(value, 10) : null;
+  if (value.trim() && (!parsed || parsed < 1)) { alert('Inserisci un numero maggiore di 0'); return; }
+  sims[i].maxUses = parsed;
+  addHistory(sims[i], 'Max utilizzi aggiornato');
+  saveData();
+  renderCards();
+}
+
 function editSim(i) { openFormModal(sims[i], i); }
 function addAttachment(i) {
   const input = document.createElement('input');
@@ -405,11 +417,11 @@ function renderCards() {
         </div>
       </div>
       <div class="mt-2 flex items-center justify-between text-xs text-slate-400 min-h-[28px]">
-        <span>Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ''}</span>
+        <button onclick="setMaxUses(${i})" class="text-left">Utilizzi ${s.usedCount || 0}${s.maxUses ? '/' + s.maxUses : ' · illimitato'}</button>
         ${s.expiry ? `<span class="${expiryWarn ? 'text-orange-400' : ''}">${s.expiry}</span>` : '<span></span>'}
-        ${s.type === 'esim' ? `<button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>` : '<span class="w-8"></span>'}
+        <button onclick="incrementUse(${i})" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded">+1</button>
       </div>
-      ${s.maxUses ? `<div class="progress-bar mt-1"><div class="progress-fill" style="width:${usePercent}%"></div></div>` : '<div class="h-[6px] mt-1"></div>'}
+      <div class="progress-bar mt-1"><div class="progress-fill" style="width:${s.maxUses ? usePercent : 100}%;opacity:${s.maxUses ? 1 : 0.35}"></div></div>
     </div>`;
   }).join('');
   paintCodes(container);

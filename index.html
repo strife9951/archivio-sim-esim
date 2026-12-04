@@ -20,7 +20,6 @@
 </head>
 <body class="min-h-screen">
   <div class="max-w-7xl mx-auto px-4 py-6 pb-24">
-    <!-- Gradient Header -->
     <header class="header-gradient mb-6 text-white">
       <div class="flex items-center justify-between">
         <div>
@@ -30,47 +29,43 @@
           <p class="text-white/80 mt-1 text-sm">Gestisci le tue SIM fisiche e eSIM</p>
         </div>
         <div class="flex gap-2">
-          <button onclick="toggleTheme()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Tema">
-            <i class="fa-solid fa-moon"></i>
-          </button>
-          <button onclick="openCloudSettings()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Neon">
-            <i class="fa-solid fa-database"></i>
-          </button>
+          <button onclick="toggleTheme()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Tema"><i class="fa-solid fa-moon"></i></button>
+          <button onclick="openCloudSettings()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Neon"><i class="fa-solid fa-database"></i></button>
+          <button onclick="showStats()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Statistiche"><i class="fa-solid fa-chart-pie"></i></button>
         </div>
       </div>
     </header>
 
-    <!-- Search & Filters -->
-    <div class="mb-6 flex flex-col md:flex-row gap-3">
-      <input type="text" id="searchInput" placeholder="Cerca operatore, numero, ICCID..." 
-             class="search-input flex-1 px-4 py-3" oninput="handleSearch(this.value)">
-      <div class="flex gap-2 flex-wrap" id="filterChips">
-        <button onclick="setFilter('all')" class="chip chip-active" data-filter="all">Tutte</button>
-        <button onclick="setFilter('esim')" class="chip" data-filter="esim">eSIM</button>
-        <button onclick="setFilter('physical')" class="chip" data-filter="physical">Fisiche</button>
+    <div class="mb-4 flex flex-col md:flex-row gap-3 items-start md:items-center">
+      <input type="text" id="searchInput" placeholder="Cerca operatore, numero, ICCID, tag..." class="search-input flex-1 px-4 py-3" oninput="handleSearch(this.value)">
+      <div class="flex gap-2 flex-wrap items-center">
+        <select id="sortSelect" onchange="setSort(this.value)" class="px-3 py-2 bg-slate-700 rounded-lg text-sm">
+          <option value="default">Ordina: Default</option>
+          <option value="operator">Operatore</option>
+          <option value="expiry">Scadenza</option>
+          <option value="uses">Utilizzi</option>
+        </select>
+        <button onclick="toggleView()" id="viewToggle" class="px-3 py-2 bg-slate-700 rounded-lg text-sm" title="Cambia vista"><i class="fa-solid fa-grip"></i></button>
+        <button onclick="importFile()" class="px-3 py-2 bg-slate-700 rounded-lg text-sm" title="Importa"><i class="fa-solid fa-file-import"></i></button>
       </div>
     </div>
 
-    <!-- Cards container -->
+    <div class="mb-6 flex gap-2 flex-wrap" id="filterChips">
+      <button onclick="setFilter('all')" class="chip chip-active" data-filter="all">Tutte</button>
+      <button onclick="setFilter('esim')" class="chip" data-filter="esim">eSIM</button>
+      <button onclick="setFilter('physical')" class="chip" data-filter="physical">Fisiche</button>
+      <button onclick="setFilter('expiring')" class="chip" data-filter="expiring">In scadenza</button>
+    </div>
+
     <div id="app" class="grid gap-4"></div>
   </div>
 
-  <!-- Floating Action Button -->
-  <button onclick="openModal()" class="fab" title="Aggiungi SIM">
-    <i class="fa-solid fa-plus"></i>
-  </button>
+  <button onclick="openModal()" class="fab" title="Aggiungi SIM"><i class="fa-solid fa-plus"></i></button>
 
-  <!-- Bottom actions on mobile -->
   <div class="fixed bottom-0 left-0 right-0 bg-slate-900/90 backdrop-blur border-t border-slate-700 p-3 flex justify-around md:hidden z-30">
-    <button onclick="openQRScanner()" class="flex flex-col items-center text-xs text-slate-300">
-      <i class="fa-solid fa-camera text-lg mb-1"></i> Scanner
-    </button>
-    <button onclick="exportAllCSV()" class="flex flex-col items-center text-xs text-slate-300">
-      <i class="fa-solid fa-download text-lg mb-1"></i> Export
-    </button>
-    <button onclick="backupAll()" class="flex flex-col items-center text-xs text-slate-300">
-      <i class="fa-solid fa-cloud-arrow-down text-lg mb-1"></i> Backup
-    </button>
+    <button onclick="openQRScanner()" class="flex flex-col items-center text-xs text-slate-300"><i class="fa-solid fa-camera text-lg mb-1"></i> Scanner</button>
+    <button onclick="exportAllCSV()" class="flex flex-col items-center text-xs text-slate-300"><i class="fa-solid fa-download text-lg mb-1"></i> Export</button>
+    <button onclick="backupAll()" class="flex flex-col items-center text-xs text-slate-300"><i class="fa-solid fa-cloud-arrow-down text-lg mb-1"></i> Backup</button>
   </div>
 
   <script src="app.js"></script>

@@ -282,25 +282,108 @@ function duplicateSim(i) {
   renderCards();
 }
 
+function normIccid(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',' || ch === ';') { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((item) => item.some((value) => String(value).trim()));
+}
+
+function csvToSims(text) {
+  const rows = parseCsv(text);
+  if (!rows.length) return [];
+  const aliases = {
+    operatore: 'operator', operator: 'operator', nome: 'name', name: 'name',
+    dispositivo: 'device', device: 'device', numero: 'number', number: 'number',
+    iccid: 'iccid', tipo: 'type', type: 'type', utilizzi: 'usedCount',
+    max: 'maxUses', maxutilizzi: 'maxUses', tag: 'tags', tags: 'tags',
+    scadenza: 'expiry', expiry: 'expiry', pin: 'pin', puk: 'puk',
+    lpa: 'activationCode', activationcode: 'activationCode',
+    smdp: 'smdpAddress', matchingid: 'matchingId', note: 'notes', notes: 'notes'
+  };
+  const headers = rows[0].map((value) => aliases[String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, '')] || '');
+  return rows.slice(1).map((cols) => {
+    const sim = { name: '', device: '', operator: '', number: '', iccid: '', type: 'physical', activationCode: '', smdpAddress: '', matchingId: '', confirmationCode: '', notes: 'Importato da CSV', tags: '', maxUses: null, usedCount: 0, expiry: '', pin: '', puk: '', history: [], attachment: null };
+    headers.forEach((key, index) => { if (key) sim[key] = (cols[index] || '').trim(); });
+    sim.iccid = normIccid(sim.iccid);
+    const type = String(sim.type || '').toLowerCase();
+    sim.type = type.includes('esim') ? 'esim' : 'physical';
+    sim.maxUses = sim.maxUses ? parseInt(sim.maxUses, 10) : null;
+    sim.usedCount = sim.usedCount ? parseInt(sim.usedCount, 10) : 0;
+    if (!sim.name) sim.name = sim.operator || (sim.iccid ? 'SIM ' + sim.iccid.slice(-4) : 'Importata');
+    return sim;
+  });
+}
+
+function upsertImported(incoming) {
+  const iccid = normIccid(incoming.iccid);
+  incoming.iccid = iccid;
+  if (!iccid) {
+    addHistory(incoming, 'Importato da file');
+    sims.push(incoming);
+    return 'added';
+  }
+  const existing = sims.find((sim) => normIccid(sim.iccid) === iccid);
+  if (!existing) {
+    addHistory(incoming, 'Importato da file');
+    sims.push(incoming);
+    return 'added';
+  }
+  ['operator', 'number', 'pin', 'puk', 'name', 'device', 'type', 'tags', 'expiry', 'activationCode', 'smdpAddress', 'matchingId', 'notes'].forEach((key) => {
+    if (incoming[key]) existing[key] = incoming[key];
+  });
+  if (incoming.maxUses) existing.maxUses = incoming.maxUses;
+  if (incoming.usedCount) existing.usedCount = incoming.usedCount;
+  addHistory(existing, 'Aggiornato da import, ICCID già presente');
+  return 'updated';
+}
+
+function importRecords(records) {
+  let added = 0;
+  let updated = 0;
+  records.forEach((record) => {
+    if (upsertImported(record) === 'updated') updated++;
+    else added++;
+  });
+  saveData();
+  renderCards();
+  alert('Import completato\nNuove: ' + added + '\nAggiornate (ICCID già presente): ' + updated);
+}
+
 function importFile() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.json,.csv';
+  input.accept = '.json,.csv,text/csv';
   input.onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        if (file.name.endsWith('.json')) {
-          const data = JSON.parse(reader.result);
-          const arr = Array.isArray(data) ? data : [data];
-          arr.forEach(s => { addHistory(s, 'Importato da file'); sims.push(s); });
-          saveData(); renderCards();
-          alert(arr.length + ' SIM importate');
-        } else {
-          alert('Import CSV non ancora supportato. Usa JSON.');
-        }
+        const raw = String(reader.result || '');
+        const records = file.name.toLowerCase().endsWith('.json')
+          ? [].concat(JSON.parse(raw))
+          : csvToSims(raw);
+        importRecords(records);
       } catch (err) { alert('Errore import: ' + err.message); }
     };
     reader.readAsText(file);

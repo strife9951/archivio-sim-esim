@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'simArchive_v1';
 const NOTIFY_KEY = 'lastNotifyDate';
 let sims = [];
+let devices = [];
 let useApi = true;
 let html5QrCode = null;
 let availableCameras = [];
@@ -36,6 +37,119 @@ const OPERATORS = [
   { value: 'Ubigi', label: 'Ubigi' },
   { value: 'Altro', label: 'Altro' }
 ];
+
+
+const DEVICE_TYPES = [
+  { value: 'phone', label: 'Telefono' },
+  { value: 'tablet', label: 'Tablet' },
+  { value: 'router', label: 'Router' },
+  { value: 'watch', label: 'Orologio' }
+];
+const NETWORKS = {
+  TIM: 'TIM', Kena: 'TIM', PosteMobile: 'TIM', Lycamobile: 'TIM', 'Tiscali Mobile': 'TIM',
+  Vodafone: 'Vodafone', 'ho.': 'Vodafone', CoopVoce: 'Vodafone', '1Mobile': 'Vodafone', 'Digi Mobil': 'Vodafone', 'Sky Mobile': 'Vodafone', 'Enel Mobile': 'Vodafone', Fastweb: 'Vodafone',
+  WindTre: 'WindTre', 'Very Mobile': 'WindTre', spusu: 'WindTre', CMLink: 'WindTre',
+  Iliad: 'Iliad'
+};
+
+function deviceTypeLabel(type) {
+  return (DEVICE_TYPES.find((item) => item.value === type) || DEVICE_TYPES[0]).label;
+}
+
+function findDevice(id) {
+  return devices.find((item) => item.id === id) || null;
+}
+
+function deviceLabel(sim) {
+  const device = findDevice(sim.deviceId);
+  return device ? device.name : (sim.device || '');
+}
+
+function networkOf(operator) {
+  return NETWORKS[operator] || operator || '';
+}
+
+function deviceOptions(selected) {
+  const options = `<option value="">Nessun dispositivo</option>` + devices.map((device) => `<option value="${device.id}" ${device.id === selected ? 'selected' : ''}>${escapeHtml(device.name)} · ${deviceTypeLabel(device.type)}</option>`).join('');
+  return `<div>
+    <label class="text-sm text-slate-300">Dispositivo</label>
+    <div class="flex gap-2 mt-1">
+      <select name="deviceId" class="flex-1 px-3 py-2 bg-slate-700 rounded-lg">${options}</select>
+      <button type="button" onclick="manageDevices()" class="px-3 py-2 bg-slate-700 rounded-lg" title="Gestisci"><i class="fa-solid fa-pen"></i></button>
+    </div>
+  </div>`;
+}
+
+function manageDevices() {
+  const existing = document.getElementById('deviceModal');
+  if (existing) existing.remove();
+  const modal = document.createElement('div');
+  modal.id = 'deviceModal';
+  modal.className = 'fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4';
+  const rows = devices.map((device) => {
+    const count = sims.filter((sim) => sim.deviceId === device.id).length;
+    return `<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-700">
+      <div><p class="font-medium">${escapeHtml(device.name)}</p><p class="text-xs text-slate-400">${deviceTypeLabel(device.type)} · ${count} SIM</p></div>
+      <button type="button" onclick="deleteDevice('${device.id}')" class="text-red-400 text-sm">Elimina</button>
+    </div>`;
+  }).join('') || '<p class="text-sm text-slate-400">Nessun dispositivo.</p>';
+  const types = DEVICE_TYPES.map((item) => `<option value="${item.value}">${item.label}</option>`).join('');
+  modal.innerHTML = `<div class="bg-slate-800 rounded-2xl p-6 w-full max-w-md text-white">
+    <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold">Dispositivi</h2><button onclick="document.getElementById('deviceModal').remove()" class="text-slate-400">Chiudi</button></div>
+    <div class="mb-4">${rows}</div>
+    <form id="deviceForm" class="space-y-2">
+      <input name="name" required placeholder="Nome, es. iPhone Alex" class="w-full px-3 py-2 bg-slate-700 rounded-lg">
+      <select name="type" class="w-full px-3 py-2 bg-slate-700 rounded-lg">${types}</select>
+      <button class="w-full py-2 bg-indigo-600 rounded-lg">Aggiungi</button>
+    </form>
+  </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('#deviceForm').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    devices.push({ id: 'dev_' + Date.now().toString(36), name: fd.get('name').trim(), type: fd.get('type') });
+    saveData();
+    refreshDeviceSelects();
+    manageDevices();
+    renderCards();
+  };
+}
+
+function refreshDeviceSelects() {
+  document.querySelectorAll('[name="deviceId"]').forEach((select) => {
+    const current = select.value;
+    select.innerHTML = `<option value="">Nessun dispositivo</option>` + devices.map((device) => `<option value="${device.id}">${escapeHtml(device.name)} · ${deviceTypeLabel(device.type)}</option>`).join('');
+    select.value = current;
+  });
+}
+
+function deleteDevice(id) {
+  const used = sims.some((sim) => sim.deviceId === id);
+  if (used && !confirm('Ci sono SIM su questo dispositivo. Le stacco e lo elimino?')) return;
+  sims.forEach((sim) => { if (sim.deviceId === id) { sim.deviceId = ''; sim.device = ''; } });
+  devices = devices.filter((device) => device.id !== id);
+  saveData();
+  manageDevices();
+  renderCards();
+}
+
+function migrateDevices() {
+  let changed = false;
+  sims.forEach((sim) => {
+    if (sim.device && !sim.deviceId) {
+      let found = devices.find((device) => device.name.toLowerCase() === sim.device.toLowerCase());
+      if (!found) {
+        found = { id: 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: sim.device, type: 'phone' };
+        devices.push(found);
+      }
+      sim.deviceId = found.id;
+      changed = true;
+    }
+    const device = findDevice(sim.deviceId);
+    if (device && sim.device !== device.name) { sim.device = device.name; changed = true; }
+  });
+  return changed;
+}
 
 function operatorFields(current) {
   const value = current || '';
@@ -310,7 +424,7 @@ function openFormModal(data = {}, editIndex = null) {
     <form id="simForm" class="space-y-3">
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-sm text-slate-300">Nome / Etichetta</label><input name="name" value="${d.name || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. SIM lavoro, eSIM viaggio"></div>
-        <div><label class="text-sm text-slate-300">Dispositivo</label><input name="device" value="${d.device || ''}" class="w-full mt-1 px-3 py-2 bg-slate-700 rounded-lg" placeholder="es. iPhone 15, Samsung S24"></div>
+        ${deviceOptions(d.deviceId || '')}
       </div>
       ${operatorFields(d.operator)}
       <div class="grid grid-cols-2 gap-3">
@@ -349,11 +463,18 @@ function openFormModal(data = {}, editIndex = null) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const operator = chosenOperator(fd);
-    const device = fd.get('device') || '';
-    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const deviceId = fd.get('deviceId') || '';
+    const device = (findDevice(deviceId) || {}).name || '';
+    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, deviceId, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     const issues = validateSim({ ...sim, _index: isEdit ? editIndex : -1 });
     if (issues.length && !confirm('Dati da verificare:\n- ' + issues.join('\n- ') + '\n\nSalvare comunque?')) return;
-    if (isEdit) { addHistory(sim, 'Modificato'); sims[editIndex] = sim; } else { addHistory(sim, 'Creato'); sims.push(sim); }
+    if (isEdit) {
+      const previous = findDevice(existing.deviceId);
+      const next = findDevice(sim.deviceId);
+      if ((existing.deviceId || '') !== (sim.deviceId || '')) addHistory(sim, 'Spostata da ' + (previous ? previous.name : 'nessun dispositivo') + ' a ' + (next ? next.name : 'nessun dispositivo'));
+      addHistory(sim, 'Modificato');
+      sims[editIndex] = sim;
+    } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
   };
 }
@@ -614,9 +735,22 @@ function addAttachment(i) {
 
 async function loadData() {
   const apiResult = await apiCall('load');
-  if (apiResult && apiResult.data) { sims = apiResult.data; normalizeNumbers(); renderCards(); checkExpiryNotifications(); return; }
+  if (apiResult && apiResult.data) {
+    const payload = apiResult.data;
+    if (Array.isArray(payload)) { sims = payload; devices = []; }
+    else { sims = payload.sims || []; devices = payload.devices || []; }
+    normalizeNumbers();
+    if (migrateDevices()) saveData();
+    renderCards(); checkExpiryNotifications(); return;
+  }
   const local = localStorage.getItem(STORAGE_KEY);
-  if (local) { sims = JSON.parse(local); normalizeNumbers(); }
+  if (local) {
+    const payload = JSON.parse(local);
+    if (Array.isArray(payload)) { sims = payload; devices = []; }
+    else { sims = payload.sims || []; devices = payload.devices || []; }
+    normalizeNumbers();
+    migrateDevices();
+  }
   renderCards();
   checkExpiryNotifications();
 }
@@ -631,8 +765,9 @@ function normalizeNumbers() {
 }
 
 async function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sims));
-  if (useApi) await apiCall('save', sims);
+  const payload = { sims, devices };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  if (useApi) await apiCall('save', payload);
 }
 
 function getFilteredSims() {
@@ -664,8 +799,17 @@ function renderCards() {
   if (!filtered.length) { container.innerHTML = banner + '<p class="text-slate-400 text-center py-8">Nessuna SIM trovata.</p>'; return; }
   if (filterType === 'device') {
     const groups = {};
-    filtered.forEach((s) => { const key = s.device || 'Senza dispositivo'; (groups[key] = groups[key] || []).push(s); });
-    container.innerHTML = banner + Object.entries(groups).map(([device, items]) => `<section class="col-span-full"><h2 class="text-sm text-slate-400 mb-2">${escapeHtml(device)} · ${items.length}</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div></section>`).join('');
+    filtered.forEach((s) => { const key = s.deviceId || 'none'; (groups[key] = groups[key] || []).push(s); });
+    container.innerHTML = banner + Object.entries(groups).map(([id, items]) => {
+      const device = findDevice(id);
+      const title = device ? device.name : 'Senza dispositivo';
+      const type = device ? deviceTypeLabel(device.type) : '';
+      const nets = [...new Set(items.map((item) => networkOf(item.operator)).filter(Boolean))];
+      const note = items.length < 2 ? '' : nets.length === 1
+        ? `<p class="text-xs text-amber-400 mt-2">Stessa rete: ${escapeHtml(nets[0])}. Non aumenta la copertura.</p>`
+        : `<p class="text-xs text-emerald-400 mt-2">Copertura ok: ${escapeHtml(nets.join(' + '))}</p>`;
+      return `<section class="col-span-full"><h2 class="text-sm text-slate-400 mb-2">${escapeHtml(title)}${type ? ' · ' + type : ''} · ${items.length}</h2><div class="${viewMode === 'grid' ? 'grid gap-4 md:grid-cols-2' : 'grid gap-3'}">${items.map(cardHtml).join('')}</div>${note}</section>`;
+    }).join('');
     paintCodes(container);
     return;
   }
@@ -691,7 +835,7 @@ function cardHtml(s) {
             </div>
           </div>
           <div class="mt-1 flex items-center gap-2 min-w-0">
-            <span class="text-sm text-slate-400 truncate">${escapeHtml(s.device || '')}</span>
+            <span class="text-sm text-slate-400 truncate">${escapeHtml(deviceLabel(s))}</span>
             <span class="shrink-0 text-xs px-2 py-0.5 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
           </div>
           <p class="text-sm text-slate-300 mt-1 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>

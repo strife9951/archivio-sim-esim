@@ -81,6 +81,11 @@ function parseScannedCode(text) {
 }
 
 function showImportConfirmation(parsed) {
+  // Always open form after scan so user can add PIN/PUK
+  openFormModal(parsed);
+  return;
+  // original confirmation disabled
+  if (false) {
   const isPhysical = parsed.type === 'physical';
   const summary = ['Tipo: ' + (isPhysical ? 'SIM fisica' : 'eSIM'), 'Operatore: ' + (parsed.operator || '-'), parsed.iccid ? 'ICCID: ' + parsed.iccid : ''].filter(Boolean).join('\n');
   if (confirm('Dati estratti:\n\n' + summary + '\n\nImportare?')) {

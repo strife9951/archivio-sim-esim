@@ -37,6 +37,7 @@
           </button>
           <button onclick="toggleTheme()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Tema"><i class="fa-solid fa-moon"></i></button>
           <button onclick="openCloudSettings()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Neon"><i class="fa-solid fa-database"></i></button>
+          <button onclick="showValidationReport()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Valida dati"><i class="fa-solid fa-shield-halved"></i></button>
           <button onclick="showStats()" class="p-2 bg-white/20 rounded-lg hover:bg-white/30" title="Statistiche"><i class="fa-solid fa-chart-pie"></i></button>
         </div>
       </div>
@@ -61,6 +62,7 @@
       <button onclick="setFilter('esim')" class="chip" data-filter="esim">eSIM</button>
       <button onclick="setFilter('physical')" class="chip" data-filter="physical">Fisiche</button>
       <button onclick="setFilter('expiring')" class="chip" data-filter="expiring">In scadenza</button>
+      <button onclick="setFilter('invalid')" class="chip" data-filter="invalid">Da verificare</button>
     </div>
 
     <div id="app" class="grid gap-4"></div>

@@ -1029,7 +1029,7 @@ function cardHtml(s) {
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <h3 class="text-xl font-bold truncate">${escapeHtml(s.name || s.operator || 'Sconosciuto')}${validateSim({ ...s, _index: i }).length ? ' <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm" title="Dati da verificare"></i>' : ''}</h3>
-              <p class="text-sm text-slate-300 mt-0.5 truncate">${escapeHtml([s.operator && s.operator !== 'Altro' ? s.operator : '', s.number].filter(Boolean).join(' · '))}</p>
+              <p class="mt-1 flex items-baseline gap-2 min-w-0">${s.number ? `<span class="text-lg font-semibold text-cyan-300 tracking-wide truncate">${escapeHtml(s.number)}</span>` : ''}${s.operator && s.operator !== 'Altro' ? `<span class="text-sm text-slate-400 truncate">${escapeHtml(s.operator)}</span>` : ''}</p>
             </div>
             <div class="flex gap-2 text-xs shrink-0 pt-1">
               ${s.status === 'archived' ? `<button onclick="restoreSim(${i})" class="text-emerald-400">Ripristina</button>` : ''}

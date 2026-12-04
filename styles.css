@@ -18,7 +18,7 @@ body {
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 22px;
   transition: all 0.2s ease;
 }
 
@@ -60,7 +60,7 @@ body {
 }
 
 .progress-bar {
-  height: 6px;
+  height: 8px;
   background: #334155;
   border-radius: 9999px;
   overflow: hidden;

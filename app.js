@@ -2,6 +2,7 @@ const STORAGE_KEY = 'simArchive_v1';
 const NEON_KEY = 'neon_connection_string';
 let sims = [];
 let neonSql = null;
+let html5QrCode = null;
 
 // Luhn validation for ICCID
 function isValidICCID(iccid) {
@@ -122,7 +123,15 @@ function deleteSim(i) {
 function showQR(i) {
   const s = sims[i];
   const text = s.activationCode || s.iccid || s.number || 'Nessun dato';
-  alert('QR Code per: ' + text + '\n(Implementazione completa con qrcode.js disponibile)');
+  if (typeof QRCode !== 'undefined') {
+    const modal = document.createElement('div');
+    modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+    modal.innerHTML = `<div class="bg-white dark:bg-gray-800 p-6 rounded-2xl text-center"><h3 class="font-bold mb-4">QR Code</h3><div id="qrcode"></div><p class="text-xs mt-2 break-all">${text}</p><button onclick="this.closest('.fixed').remove()" class="mt-4 px-4 py-2 bg-gray-600 text-white rounded">Chiudi</button></div>`;
+    document.body.appendChild(modal);
+    new QRCode(document.getElementById('qrcode'), { text, width: 200, height: 200 });
+  } else {
+    alert('QR: ' + text);
+  }
 }
 
 function exportOne(i) {
@@ -158,7 +167,69 @@ function openCloudSettings() {
 }
 
 function openQRScanner() {
-  alert('Scanner QR: apri la fotocamera e inquadra il codice eSIM (funzione base)');
+  // Create scanner modal
+  const modal = document.createElement('div');
+  modal.id = 'qrScannerModal';
+  modal.className = 'fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50 p-4';
+  modal.innerHTML = `
+    <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-md text-center">
+      <h3 class="text-lg font-bold mb-4">Scansiona QR eSIM</h3>
+      <div id="qr-reader" class="w-full mb-4"></div>
+      <p id="scan-result" class="text-sm text-gray-600 mb-4">Inquadra il QR code...</p>
+      <button onclick="stopScanner()" class="px-4 py-2 bg-red-600 text-white rounded-lg">Chiudi</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  if (typeof Html5Qrcode === 'undefined') {
+    document.getElementById('scan-result').textContent = 'Libreria scanner non caricata';
+    return;
+  }
+
+  html5QrCode = new Html5Qrcode('qr-reader');
+  const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+
+  html5QrCode.start(
+    { facingMode: 'environment' },
+    config,
+    (decodedText) => {
+      document.getElementById('scan-result').textContent = 'Trovato: ' + decodedText;
+      // Auto-fill or create new SIM
+      if (confirm('QR scansionato:\n' + decodedText + '\n\nVuoi creare una nuova eSIM con questo codice?')) {
+        sims.push({
+          operator: 'eSIM da QR',
+          number: '',
+          iccid: '',
+          type: 'esim',
+          activationCode: decodedText,
+          maxUses: null,
+          usedCount: 0,
+          notes: 'Importato da scanner QR',
+          tags: 'qr',
+          expiry: ''
+        });
+        saveData();
+        renderCards();
+      }
+      stopScanner();
+    },
+    (errorMessage) => {
+      // ignore continuous scan errors
+    }
+  ).catch(err => {
+    document.getElementById('scan-result').textContent = 'Errore fotocamera: ' + err;
+  });
+}
+
+function stopScanner() {
+  if (html5QrCode) {
+    html5QrCode.stop().then(() => {
+      html5QrCode.clear();
+      html5QrCode = null;
+    }).catch(() => {});
+  }
+  const modal = document.getElementById('qrScannerModal');
+  if (modal) modal.remove();
 }
 
 // Add export button dynamically

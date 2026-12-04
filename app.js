@@ -1,7 +1,6 @@
 const STORAGE_KEY = 'simArchive_v1';
-const NEON_KEY = 'neon_connection_string';
 let sims = [];
-let neonSql = null;
+let useApi = true;
 let html5QrCode = null;
 let availableCameras = [];
 let currentCameraIndex = 0;
@@ -48,6 +47,22 @@ function parseEsimQR(text) {
 function addHistory(sim, action) {
   if (!sim.history) sim.history = [];
   sim.history.push({ date: new Date().toISOString(), action });
+}
+
+async function apiCall(action, data) {
+  try {
+    const res = await fetch('/api/db', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, data })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return await res.json();
+  } catch (err) {
+    console.error('API error:', err);
+    useApi = false;
+    return null;
+  }
 }
 
 function openPrefilledModal(data, editIndex = null) {
@@ -106,9 +121,7 @@ function incrementUse(i) {
   renderCards();
 }
 
-function editSim(i) {
-  openPrefilledModal(sims[i], i);
-}
+function editSim(i) { openPrefilledModal(sims[i], i); }
 
 function addAttachment(i) {
   const input = document.createElement('input');
@@ -129,32 +142,17 @@ function addAttachment(i) {
   input.click();
 }
 
-async function initNeon() {
-  const url = localStorage.getItem(NEON_KEY);
-  if (!url) return;
-  try {
-    const { neon } = await import('https://cdn.jsdelivr.net/npm/@neondatabase/serverless/+esm');
-    neonSql = neon(url, { disableWarningInBrowsers: true });
-    await neonSql`CREATE TABLE IF NOT EXISTS sim_archive (id TEXT PRIMARY KEY DEFAULT 'main', data JSONB NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW())`;
-    await loadData();
-  } catch (err) {
-    console.error('Neon init error:', err);
-    neonSql = null;
-  }
-}
-
 async function loadData() {
-  if (neonSql) {
-    try {
-      const rows = await neonSql`SELECT data FROM sim_archive WHERE id = 'main'`;
-      if (rows.length && rows[0].data) {
-        sims = rows[0].data;
-        renderCards();
-        checkExpiryNotifications();
-        return;
-      }
-    } catch (e) { console.error(e); }
+  // Try API first (automatic Neon)
+  const apiResult = await apiCall('load');
+  if (apiResult && apiResult.data) {
+    sims = apiResult.data;
+    renderCards();
+    checkExpiryNotifications();
+    console.log('Loaded from Neon via API');
+    return;
   }
+  // Fallback to localStorage
   const local = localStorage.getItem(STORAGE_KEY);
   if (local) sims = JSON.parse(local);
   renderCards();
@@ -163,10 +161,8 @@ async function loadData() {
 
 async function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sims));
-  if (neonSql) {
-    try {
-      await neonSql`INSERT INTO sim_archive (id, data, updated_at) VALUES ('main', ${JSON.stringify(sims)}::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`;
-    } catch (e) { console.error('Neon save error', e); }
+  if (useApi) {
+    await apiCall('save', sims);
   }
 }
 
@@ -186,7 +182,7 @@ function renderCards() {
     container.innerHTML = '<p class="text-gray-500">Nessuna SIM trovata.</p>';
     return;
   }
-  container.innerHTML = filtered.map((s, idx) => {
+  container.innerHTML = filtered.map((s) => {
     const i = sims.indexOf(s);
     const iccidValid = s.iccid ? isValidICCID(s.iccid) : true;
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
@@ -305,8 +301,7 @@ function toggleTheme() {
 }
 
 function openCloudSettings() {
-  const url = prompt('Incolla Connection String Neon:', localStorage.getItem(NEON_KEY) || '');
-  if (url) { localStorage.setItem(NEON_KEY, url); initNeon(); }
+  alert('Neon è collegato automaticamente tramite Vercel (DATABASE_URL).\nI dati si sincronizzano da soli.');
 }
 
 function openScanWindow() {
@@ -392,7 +387,6 @@ function stopScanner() {
 document.addEventListener('DOMContentLoaded', () => {
   const theme = localStorage.getItem('theme');
   if (theme === 'dark') document.documentElement.classList.add('dark');
-  initNeon();
   loadData();
   window.addEventListener('storage', (event) => {
     if (event.key === 'esim_scan_result') takeScanResult(event.newValue);

@@ -643,17 +643,19 @@ function openFormModal(data = {}, editIndex = null) {
   updateSlotHint();
   modal.querySelector('#simForm').onsubmit = (e) => {
     e.preventDefault();
+    try {
     const fd = new FormData(e.target);
     const operator = chosenOperator(fd);
     const deviceId = fd.get('deviceId') || '';
-    const device = (findDevice(deviceId) || {}).name || '';
+    const deviceName = (findDevice(deviceId) || {}).name || '';
     const slot = deviceId ? parseInt(fd.get('slot'), 10) || 1 : null;
     const role = deviceId ? (fd.get('role') || 'primary') : '';
-    const sim = { name: fd.get('name') || [operator, device].filter(Boolean).join(' · ') || 'SIM', device, deviceId, slot, role, operator: operator, number: formatPhone(fd.get('number') || ''), iccid: iccid || '', type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
+    const iccid = String(fd.get('iccid') || '').replace(/\D/g, '');
+    const sim = { name: fd.get('name') || [operator, deviceName].filter(Boolean).join(' · ') || 'SIM', device: deviceName, deviceId, slot, role, operator: operator, number: formatPhone(fd.get('number') || ''), iccid, type: fd.get('type'), activationCode: fd.get('activationCode') || '', smdpAddress: fd.get('smdpAddress') || '', matchingId: fd.get('matchingId') || '', confirmationCode: fd.get('confirmationCode') || '', maxUses: fd.get('maxUses') ? parseInt(fd.get('maxUses')) : null, usedCount: d.usedCount || 0, notes: fd.get('notes') || '', tags: fd.get('tags') || '', expiry: fd.get('expiry') || '', pin: fd.get('pin') || '', puk: fd.get('puk') || '', history: d.history || [], attachment: d.attachment || null };
     if (sim.deviceId && sim.status !== 'archived') {
-      const device = findDevice(sim.deviceId);
+      const deviceObj = findDevice(sim.deviceId);
       const count = simsOn(sim.deviceId, isEdit ? editIndex : -1);
-      if (device && count >= deviceMax(device) && !confirm(device.name + ' ha già ' + deviceMax(device) + ' SIM. Assegnarla comunque?')) return;
+      if (deviceObj && count >= deviceMax(deviceObj) && !confirm(deviceObj.name + ' ha già ' + deviceMax(deviceObj) + ' SIM. Assegnarla comunque?')) return;
       const mates = sims.filter((item, index) => item.deviceId === sim.deviceId && index !== (isEdit ? editIndex : -1) && item.status !== 'archived');
       const resolved = resolveConflicts(sim, isEdit ? editIndex : -1);
       if (resolved.length) sim.notes = [sim.notes, 'Conflitti risolti: ' + resolved.join('; ')].filter(Boolean).join('\n');
@@ -668,6 +670,10 @@ function openFormModal(data = {}, editIndex = null) {
       sims[editIndex] = sim;
     } else { addHistory(sim, 'Creato'); sims.push(sim); }
     saveData(); renderCards(); modal.remove();
+    } catch (err) {
+      console.error(err);
+      alert('Salvataggio non riuscito: ' + err.message);
+    }
   };
 }
 

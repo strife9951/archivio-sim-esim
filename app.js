@@ -1016,6 +1016,16 @@ function renderCards() {
   paintCodes(container);
 }
 
+function copyValue(value, btn) {
+  const text = decodeURIComponent(value || '');
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const prev = btn.innerHTML;
+    btn.innerHTML = '<i class="fa-solid fa-check"></i>';
+    setTimeout(() => { btn.innerHTML = prev; }, 1000);
+  }).catch(() => alert(text));
+}
+
 function cardHtml(s, options = {}) {
     const i = sims.indexOf(s);
     const expiryWarn = s.expiry && new Date(s.expiry) < new Date(Date.now() + 30*24*60*60*1000);
@@ -1032,7 +1042,7 @@ function cardHtml(s, options = {}) {
           <button onclick="deleteSim(${i})" class="text-red-400">Elimina</button>
         </div>
       </div>
-      ${s.number ? `<p class="mt-1 text-lg font-semibold text-cyan-300 tracking-wide whitespace-nowrap">${escapeHtml(s.number)}</p>` : ''}
+      ${s.number ? `<p class="mt-1 flex items-center gap-2"><span class="text-lg font-semibold text-cyan-300 tracking-wide whitespace-nowrap">${escapeHtml(s.number)}</span><button type="button" onclick="copyValue('${encodeURIComponent(s.number)}', this)" class="text-slate-400 hover:text-cyan-300" title="Copia numero"><i class="fa-solid fa-copy"></i></button></p>` : ''}
       ${s.operator && s.operator !== 'Altro' ? `<p class="text-sm text-slate-400">${escapeHtml(s.operator)}</p>` : ''}
       <div class="mt-3 flex items-start gap-3">
         <div class="min-w-0 flex-1">
@@ -1042,7 +1052,7 @@ function cardHtml(s, options = {}) {
             <span class="shrink-0 text-xs px-2 py-1 rounded-full ${s.type === 'esim' ? 'type-esim' : 'type-physical'}">${s.type === 'esim' ? 'eSIM' : 'Fisica'}</span>
             ${!options.hideDevice && deviceLabel(s) ? `<span class="text-xs text-slate-400 truncate"><i class="fa-solid ${findDevice(s.deviceId) ? deviceIcon(findDevice(s.deviceId).type) : 'fa-mobile-screen'} mr-1"></i>${escapeHtml(deviceLabel(s))}</span>` : ''}
           </div>
-          ${s.iccid ? `<p class="text-xs mt-2 ${luhnStatus(s.iccid).ok ? 'text-emerald-400' : 'text-amber-400'} break-all">ICCID ${escapeHtml(s.iccid)} · ${luhnStatus(s.iccid).text}</p>` : ''}
+          ${s.iccid ? `<p class="text-xs mt-2 ${luhnStatus(s.iccid).ok ? 'text-emerald-400' : 'text-amber-400'} break-all flex items-center gap-2"><span>ICCID ${escapeHtml(s.iccid)} · ${luhnStatus(s.iccid).text}</span><button type="button" onclick="copyValue('${encodeURIComponent(s.iccid)}', this)" class="text-slate-400 hover:text-emerald-300 shrink-0" title="Copia ICCID"><i class="fa-solid fa-copy"></i></button></p>` : ''}
         </div>
         ${code ? `<button onclick="showCodes(${i})" class="shrink-0 bg-white rounded-xl p-1.5" title="Apri codici"><div data-qr="${encodeURIComponent(code)}" data-size="72"></div></button>` : ''}
       </div>
